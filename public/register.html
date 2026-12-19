@@ -42,6 +42,11 @@
     }
     .auth-stat__val { font-size: 24px; font-weight: 800; letter-spacing: -.03em; color: #F8F7F4; }
     .auth-stat__lbl { font-size: 12px; color: rgba(248,247,244,.4); margin-top: 2px; font-weight: 500; }
+    .auth-benefits { list-style:none; display:grid; gap:var(--s5); margin-top:var(--s8); }
+    .auth-benefits li { display:grid; gap:2px; padding-left:18px; position:relative; }
+    .auth-benefits li::before { content:''; position:absolute; left:0; top:9px; width:7px; height:7px; border-radius:50%; background:var(--accent); }
+    .auth-benefits b { font-size:16px; font-weight:700; color:#F8F7F4; }
+    .auth-benefits span { font-size:14px; color:rgba(248,247,244,.6); line-height:1.55; }
     .auth-left__bg {
       position: absolute; top: -80px; right: -80px;
       width: 300px; height: 300px;
@@ -89,25 +94,15 @@
     </a>
     <div class="auth-left__content">
       <h1 class="auth-left__headline">
-        German from <em>A0 to A2</em><br>in 4 months.
+        Learn <em>smarter</em>,<br>not harder.
       </h1>
-      <p class="auth-left__sub">
-        25 structured lessons. Real-life practice. Smart feedback. Study at your own pace — no live classes, no teacher required.
-      </p>
-    </div>
-    <div class="auth-left__stats">
-      <div>
-        <div class="auth-stat__val">20</div>
-        <div class="auth-stat__lbl">Lessons</div>
-      </div>
-      <div>
-        <div class="auth-stat__val">4</div>
-        <div class="auth-stat__lbl">Months</div>
-      </div>
-      <div>
-        <div class="auth-stat__val">1h</div>
-        <div class="auth-stat__lbl">Per day</div>
-      </div>
+      <ul class="auth-benefits">
+        <li><b>Turn your notes into vocabulary</b><span>Snap a photo of your handwriting. Klar reads it and builds your personal word list.</span></li>
+        <li><b>Practice what actually sticks</b><span>Spaced repetition and active recall bring each word back right before you forget it.</span></li>
+        <li><b>Your own course, your own pace</b><span>Pick any language or follow a teacher's course. No fixed schedule.</span></li>
+        <li><b>KLARÖ, your AI study partner</b><span>Ask anything, get explanations, examples and feedback, any time.</span></li>
+        <li><b>See real progress</b><span>Know what you've mastered and what's due today.</span></li>
+      </ul>
     </div>
   </div>
 
@@ -115,7 +110,7 @@
   <div class="auth-right">
     <div class="auth-form-wrap">
       <h2 class="h-md">Create your account</h2>
-      <p class="body-sm mt-2">Start learning German today.</p>
+      <p class="body-sm mt-2">Start learning today.</p>
 
       <form class="auth-form mt-8" id="registerForm" novalidate>
 
