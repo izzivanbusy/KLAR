@@ -46,6 +46,13 @@
     .stat { display:flex; gap: var(--s5); margin-top: var(--s3); }
     .stat div b { display:block; font-size: 22px; }
     .hidden { display:none !important; }
+    .gear { font-size: 18px; color: var(--text-muted); width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
+    .gear:hover { background: var(--surface-3); color: var(--text); }
+    .cm { position: fixed; inset: 0; background: rgba(26,22,20,.5); display:flex; align-items:center; justify-content:center; z-index: 200; padding: 16px; }
+    .cm__card { background: var(--bg); border-radius: 20px; padding: var(--s6); width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); position: relative; }
+    .cm__card h3 { font-size: 20px; font-weight: 800; margin-bottom: var(--s4); }
+    .cm__x { position:absolute; top:10px; right:14px; font-size: 26px; color: var(--text-muted); }
+    .cm__act { display:grid; gap: var(--s2); margin-top: var(--s5); border-top: 1px solid var(--border); padding-top: var(--s4); }
     .pbar { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin-top: 10px; }
     .pfill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .6s ease; }
     .lbar { display:flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s5); align-items:center; }
@@ -79,7 +86,7 @@
   <!-- VIEW: Kurs -->
   <section id="v-course" class="hidden">
     <a href="#" id="backBtn" class="muted">← Alle Kurse</a>
-    <h1 class="h-lg" id="courseTitle" style="margin-top:8px"></h1>
+    <div class="row" style="justify-content:space-between;margin-top:8px"><h1 class="h-lg" id="courseTitle"></h1><button class="gear" id="courseGear" title="Kurs-Einstellungen" aria-label="Kurs-Einstellungen">⚙</button></div>
     <div class="stat">
       <div><b id="sTotal">0</b><span class="muted">Vokabeln</span></div>
       <div><b id="sDue">0</b><span class="muted">heute fällig</span></div>
@@ -157,6 +164,19 @@
   </section>
 </div>
 
+<div class="cm hidden" id="cmodal" role="dialog" aria-modal="true">
+  <div class="cm__card">
+    <button class="cm__x" id="cmX" aria-label="Schließen">×</button>
+    <h3>Kurs-Einstellungen</h3>
+    <label class="form-label">Name des Kurses</label>
+    <div class="row" style="margin-top:6px;flex-wrap:nowrap"><input class="input" id="cName" style="flex:1"><button class="btn btn--primary btn--sm" id="cRename">Speichern</button></div>
+    <div class="cm__act">
+      <button class="btn btn--outline" id="cDup">Kurs duplizieren</button>
+      <button class="btn btn--outline" id="cDel" style="color:var(--red);border-color:var(--red)">Kurs löschen</button>
+    </div>
+  </div>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/klar.js"></script>
 <script src="/js/tour.js"></script>
@@ -189,10 +209,10 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
   $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
   try { $('nativeLang').value = localStorage.getItem('klar_native') || 'Deutsch'; } catch (e) {}
   $('nativeLang').addEventListener('change', () => { try { localStorage.setItem('klar_native', $('nativeLang').value.trim() || 'Deutsch'); } catch (e) {} });
-  setupUpload(); setupPractice();
-  $('helpBtn').onclick = () => KlarTour.open();
-  KlarTour.init({ key: 'learn' });
+  setupUpload(); setupPractice(); setupSettings();
   loadCourses();
+  $('helpBtn').onclick = () => window.KlarTour ? KlarTour.open() : toast('Anleitung konnte nicht geladen werden (js/tour.js fehlt auf dem Server).', 'error');
+  try { if (window.KlarTour) KlarTour.init({ key: 'learn' }); } catch (e) { console.error(e); }
 })();
 
 function show(v) { $('v-courses').classList.toggle('hidden', v !== 'courses'); $('v-course').classList.toggle('hidden', v !== 'course'); }
@@ -206,8 +226,9 @@ function tab(name) {
 async function loadCourses() {
   const { data, error } = await sb.from('self_courses').select('*').order('created_at', { ascending: false });
   if (error) { $('courseList').innerHTML = `<p class="muted">Fehler: ${escHtml(error.message)} — wurde learner-mvp.sql in Supabase ausgeführt?</p>`; return; }
-  $('courseList').innerHTML = (data || []).map(c => `<div class="course-item" data-id="${c.id}"><b>${escHtml(c.title)}</b><span class="muted">Öffnen →</span></div>`).join('');
+  $('courseList').innerHTML = (data || []).map(c => `<div class="course-item" data-id="${c.id}"><b>${escHtml(c.title)}</b><span class="row" style="gap:6px;flex-wrap:nowrap"><span class="muted">Öffnen →</span><button class="gear" data-gear="${c.id}" title="Kurs-Einstellungen" aria-label="Kurs-Einstellungen">⚙</button></span></div>`).join('');
   $('courseList').querySelectorAll('.course-item').forEach(el => el.onclick = () => openCourse(data.find(c => c.id === el.dataset.id)));
+  $('courseList').querySelectorAll('.gear').forEach(g => g.onclick = e => { e.stopPropagation(); openSettings(data.find(c => c.id === g.dataset.gear)); });
 }
 
 async function openCourse(c) {
@@ -461,6 +482,56 @@ async function grade(result) {
     times_correct: v.times_correct + (result === 'correct' ? 1 : 0), times_wrong: v.times_wrong + (result === 'wrong' ? 1 : 0),
   }).eq('id', v.id);
   qi++; nextCard();
+}
+
+
+/* ── KURS-EINSTELLUNGEN ── */
+let editing = null, delArmed = false;
+function openSettings(c) {
+  editing = c; delArmed = false; $('cName').value = c.title; $('cDel').textContent = 'Kurs löschen'; $('cmodal').classList.remove('hidden'); $('cName').focus();
+}
+function closeSettings() { $('cmodal').classList.add('hidden'); editing = null; }
+function setupSettings() {
+  $('courseGear').onclick = () => openSettings(course);
+  $('cmX').onclick = closeSettings;
+  $('cmodal').addEventListener('click', e => { if (e.target === $('cmodal')) closeSettings(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('cmodal').classList.contains('hidden')) closeSettings(); });
+
+  $('cRename').onclick = async () => {
+    const title = $('cName').value.trim(); if (!title || !editing) return;
+    const { error } = await sb.from('self_courses').update({ title }).eq('id', editing.id);
+    if (error) return toast('Fehler: ' + error.message, 'error');
+    editing.title = title; if (course && course.id === editing.id) { course.title = title; $('courseTitle').textContent = title; }
+    toast('Umbenannt', 'success'); closeSettings(); loadCourses();
+  };
+
+  $('cDup').onclick = async () => {
+    if (!editing) return; const src = editing; $('cDup').disabled = true; $('cDup').textContent = 'Dupliziere …';
+    try {
+      const { data: nc, error } = await sb.from('self_courses').insert({ user_id: user.id, language: src.language, title: src.title + ' (Kopie)' }).select().single();
+      if (error) throw error;
+      const { data: ls } = await sb.from('self_lessons').select('*').eq('course_id', src.id).order('position');
+      const map = {};
+      for (const l of (ls || [])) {
+        const { data: nl, error: e2 } = await sb.from('self_lessons').insert({ course_id: nc.id, user_id: user.id, title: l.title, position: l.position }).select().single();
+        if (e2) throw e2; map[l.id] = nl.id;
+      }
+      const { data: vs } = await sb.from('vocab').select('*').eq('course_id', src.id);
+      const rows = (vs || []).map(v => { const { id, created_at, ...rest } = v;
+        return { ...rest, course_id: nc.id, user_id: user.id, lesson_id: v.lesson_id ? map[v.lesson_id] || null : null, box: 1, next_review: new Date().toISOString(), times_correct: 0, times_wrong: 0 }; });
+      for (let i = 0; i < rows.length; i += 200) { const { error: e3 } = await sb.from('vocab').insert(rows.slice(i, i + 200)); if (e3) throw e3; }
+      toast('Kurs dupliziert', 'success'); closeSettings(); show('courses'); loadCourses();
+    } catch (e) { toast('Fehler: ' + (e.message || e), 'error'); }
+    $('cDup').disabled = false; $('cDup').textContent = 'Kurs duplizieren';
+  };
+
+  $('cDel').onclick = async () => {
+    if (!editing) return;
+    if (!delArmed) { delArmed = true; $('cDel').textContent = 'Wirklich löschen? Alle Lektionen und Vokabeln gehen verloren. Nochmal klicken.'; return; }
+    const { error } = await sb.from('self_courses').delete().eq('id', editing.id);
+    if (error) return toast('Fehler: ' + error.message, 'error');
+    toast('Kurs gelöscht', 'success'); closeSettings(); show('courses'); course = null; loadCourses();
+  };
 }
 
 /* ── VOCAB LIST ── */
