@@ -29,6 +29,7 @@ const CLIENT_CONFIG = {
   supabaseUrl:     process.env.SUPABASE_URL,
   supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
   adminEmail:      process.env.ADMIN_EMAIL,
+  serverStt:       !!process.env.OPENAI_API_KEY,   // Spracherkennung per Server (Whisper)
 };
 
 function configScript() {
@@ -373,6 +374,46 @@ BETTER: ...`;
 });
 
 
+// ── POST /api/learn/transcribe ────────────────────────────────
+/**
+ * Sprache -> Text (OpenAI Whisper). Braucht OPENAI_API_KEY.
+ * Body: { audioBase64, mimeType, language }  Returns: { text }
+ */
+app.post('/api/learn/transcribe', async (req, res) => {
+  try {
+    if (!process.env.OPENAI_API_KEY) return res.status(501).json({ error: 'no-key' });
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not logged in' });
+    const { createClient } = require('@supabase/supabase-js');
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: { user }, error: authErr } = await sb.auth.getUser(token);
+    if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+
+    const { audioBase64, mimeType, language } = req.body;
+    if (!audioBase64) return res.status(400).json({ error: 'audio required' });
+    const buf = Buffer.from(audioBase64, 'base64');
+    if (buf.length > 8 * 1024 * 1024) return res.status(413).json({ error: 'too large' });
+
+    const mt = String(mimeType || 'audio/webm');
+    const ext = /mp4|m4a|aac/.test(mt) ? 'm4a' : /ogg/.test(mt) ? 'ogg' : /wav/.test(mt) ? 'wav' : 'webm';
+    const fd = new FormData();
+    fd.append('file', new Blob([buf], { type: mt.split(';')[0] }), 'speech.' + ext);
+    fd.append('model', 'whisper-1');
+    if (/^[a-z]{2,3}$/.test(language || '')) fd.append('language', language);
+
+    const r = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + process.env.OPENAI_API_KEY }, body: fd,
+    });
+    if (!r.ok) { console.error('[/api/learn/transcribe] OpenAI', r.status, (await r.text()).slice(0, 200)); return res.status(502).json({ error: 'stt failed' }); }
+    const j = await r.json();
+    res.json({ text: j.text || '' });
+  } catch (err) {
+    console.error('[/api/learn/transcribe] Error:', err.message);
+    res.status(500).json({ error: 'stt failed' });
+  }
+});
+
+
 // ── POST /api/admin/upload ────────────────────────────────────
 /**
  * Uploads a base64-encoded file to Supabase Storage.
@@ -456,5 +497,6 @@ app.listen(port, () => {
   console.log(`\n🟢 Klar server running at http://localhost:${port}`);
   console.log(`   Admin email: ${process.env.ADMIN_EMAIL || '(not set)'}`);
   console.log(`   Supabase:    ${process.env.SUPABASE_URL ? '✓ configured' : '✗ MISSING'}`);
-  console.log(`   Anthropic:   ${process.env.ANTHROPIC_API_KEY ? '✓ configured' : '✗ MISSING'}\n`);
+  console.log(`   Anthropic:   ${process.env.ANTHROPIC_API_KEY ? '✓ configured' : '✗ MISSING'}`);
+  console.log(`   Sprache (OpenAI): ${process.env.OPENAI_API_KEY ? '✓ Server-Erkennung aktiv' : '– nicht gesetzt (Browser-Erkennung)'}\n`);
 });
