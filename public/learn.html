@@ -462,7 +462,7 @@ function setupPractice() {
       const [col, txt] = s >= 0.9 ? ['var(--green)', 'Sehr gut verstanden'] : s >= 0.7 ? ['var(--amber)', 'Fast, versuch es nochmal'] : ['var(--red)', 'Noch nicht ganz, hör dir das Wort nochmal an'];
       out.innerHTML = `<b style="color:${col}">${txt}</b> · verstanden: „${escHtml(r.transcript)}" (${pct} %)<br><span style="font-size:12px">Die Spracherkennung korrigiert oft automatisch. Nimm es als Hinweis, nicht als Note.</span>`;
     } catch (e) {
-      out.textContent = { 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen.', 'no-speech': 'Ich habe nichts gehört. Nochmal?' }[e.message] || 'Spracherkennung hat nicht geklappt.';
+      out.textContent = ({ 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen (Safari: Einstellungen > Websites > Mikrofon).', 'service-not-allowed': 'Die Diktierfunktion ist am Mac aus. Systemeinstellungen > Tastatur > Diktierfunktion einschalten, dann nochmal.', 'no-speech': 'Ich habe nichts gehört. Nochmal?', 'aborted': '', 'server': 'Die Spracherkennung auf dem Server ist gerade nicht erreichbar.' }[e.message]) ?? ('Spracherkennung hat nicht geklappt (' + e.message + ').');
     }
     out.classList.remove('hidden'); $('pMic').disabled = false; $('pMic').textContent = '🎤 Nachsprechen';
   };
@@ -672,7 +672,7 @@ async function listenTalk(fromAuto) {
     $('talkMic').classList.remove('rec'); sendTalk(r.transcript);
   } catch (e) {
     $('talkMic').classList.remove('rec');
-    tStatus({ 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen.', 'service-not-allowed': 'Mikrofon-Zugriff blockiert.', 'no-speech': 'Ich habe nichts gehört. Tippe auf das Mikrofon, wenn du bereit bist.' }[e.message] || 'Spracheingabe hat nicht geklappt. Tippe auf das Mikrofon oder schreib.');
+    tStatus(({ 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen (Safari: Einstellungen > Websites > Mikrofon).', 'service-not-allowed': 'Die Diktierfunktion ist am Mac aus. Systemeinstellungen > Tastatur > Diktierfunktion einschalten, dann nochmal.', 'no-speech': 'Ich habe nichts gehört. Nochmal?', 'aborted': '', 'server': 'Die Spracherkennung auf dem Server ist gerade nicht erreichbar.' }[e.message]) ?? ('Spracheingabe hat nicht geklappt (' + e.message + '). Tippe auf das Mikrofon oder schreib.'));
   }
 }
 
