@@ -371,6 +371,21 @@ function nextCard() {
   $('pCheck').classList.remove('hidden'); $('pCheck').disabled = false; $('pCheck').textContent = 'Prüfen'; $('pInput').focus();
 }
 
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i-1][j] + 1, d[i][j-1] + 1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function localCheck(expected, answer) {
+  const alts = (expected || '').split(/[,;\/]/).map(norm).filter(Boolean), a = norm(answer);
+  if (alts.some(t => t === a)) return { verdict: 'correct', comment: 'Genau richtig.' };
+  if (alts.some(t => lev(t, a) <= 2 || t.includes(a) || a.includes(t) || t.split(' ').some(w => w.length > 3 && a.split(' ').includes(w))))
+    return { verdict: 'almost', comment: 'Fast. Vergleiche deine Antwort mit der Lösung unten. (Vereinfachte Prüfung, die KI-Prüfung war gerade nicht erreichbar.)' };
+  return { verdict: 'wrong', comment: 'Das passt nicht. Schau dir die Lösung an. (Vereinfachte Prüfung, die KI-Prüfung war gerade nicht erreichbar.)' };
+}
+
 const LABEL = { correct: 'Richtig ✓', almost: 'Fast richtig', wrong: 'Leider falsch' };
 const CLS = { correct: 'ok', almost: 'almost', wrong: 'no' };
 
@@ -392,8 +407,7 @@ async function reveal() {
       res = await r.json();
     } catch (e) {
       // Fallback ohne KI: einfacher Vergleich
-      const ok = norm(v.translation).split(/[,;\/]/).some(t => norm(t) === norm(ans));
-      res = { verdict: ok ? 'correct' : 'wrong', comment: ok ? 'Genau richtig.' : 'Das passt nicht ganz. Schau dir die Lösung in Ruhe an.' };
+      res = localCheck(v.translation, ans);
     }
   }
   checking = false; verdict = res.verdict;
