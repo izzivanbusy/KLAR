@@ -187,6 +187,8 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
   document.querySelectorAll('.tab').forEach(t => t.onclick = e => { e.preventDefault(); tab(t.dataset.tab); });
   $('addLessonBtn').onclick = addLesson;
   $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
+  try { $('nativeLang').value = localStorage.getItem('klar_native') || 'Deutsch'; } catch (e) {}
+  $('nativeLang').addEventListener('change', () => { try { localStorage.setItem('klar_native', $('nativeLang').value.trim() || 'Deutsch'); } catch (e) {} });
   setupUpload(); setupPractice();
   $('helpBtn').onclick = () => KlarTour.open();
   KlarTour.init({ key: 'learn' });
@@ -319,7 +321,7 @@ async function handleFile(file) {
 
 function addRow(it) {
   const tr = document.createElement('tr'); if (it.uncertain) tr.className = 'unsure';
-  tr.innerHTML = `<td><input data-k="word" value="${escHtml(it.word || '')}"></td><td><input data-k="translation" value="${escHtml(it.translation || '')}"></td><td><input data-k="example" value="${escHtml(it.example || '')}"><input data-k="note" type="hidden" value="${escHtml(it.note || '')}"></td><td><span class="x" style="cursor:pointer">×</span></td>`;
+  tr.innerHTML = `<td><input data-k="word" value="${escHtml(it.word || '')}"></td><td><input data-k="translation" value="${escHtml(it.translation || '')}"></td><td><input data-k="example" value="${escHtml(it.example || '')}"><input data-k="note" type="hidden" value="${escHtml(it.note || '')}"><input data-k="example_translation" type="hidden" value="${escHtml(it.exampleTranslation || it.example_translation || '')}"></td><td><span class="x" style="cursor:pointer">×</span></td>`;
   tr.querySelector('.x').onclick = () => tr.remove();
   $('reviewBody').appendChild(tr);
 }
@@ -416,14 +418,12 @@ async function reveal() {
   const v = queue[qi], ans = $('pInput').value.trim();
   checking = true; $('pCheck').disabled = true; $('pCheck').textContent = 'Prüfe …';
   let res = null;
-  if (!ans) {
-    res = { verdict: 'wrong', comment: 'Kein Problem, hier die Lösung. Sag sie dir einmal laut vor, das hilft beim Merken.' };
-  } else {
+  {
     try {
       const { data: { session } } = await sb.auth.getSession();
       const r = await fetch('/api/learn/check', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
-        body: JSON.stringify({ language: course.language, word: v.word, expected: v.translation, answer: ans, example: v.example }),
+        body: JSON.stringify({ language: course.language, word: v.word, expected: v.translation, answer: ans || '(keine Antwort)', example: v.example, nativeLanguage: $('nativeLang').value.trim() || 'Deutsch' }),
       });
       if (!r.ok) throw new Error();
       res = await r.json();
@@ -437,7 +437,14 @@ async function reveal() {
   $('pInput').disabled = true; $('pInput').className = 'input ' + c;
   $('pVerdict').className = 'verdict ' + c;
   $('pVerdictTitle').textContent = LABEL[verdict]; $('pComment').textContent = res.comment;
-  $('pAnswer').textContent = v.translation || '—'; $('pExample').textContent = v.example || '';
+  $('pAnswer').textContent = v.translation || '—';
+  const ex = v.example || res.example || '', exT = v.example_translation || res.exampleTranslation || '';
+  $('pExample').innerHTML = ex ? `<span>${escHtml(ex)}</span>` + (exT ? `<br><em style="color:var(--text-subtle)">${escHtml(exT)}</em>` : '') : '';
+  // fehlende Beispielsätze/Übersetzungen dauerhaft speichern
+  if ((res.example || res.exampleTranslation) && (!v.example || !v.example_translation)) {
+    const patch = {}; if (!v.example && res.example) patch.example = res.example; if (!v.example_translation && res.exampleTranslation) patch.example_translation = res.exampleTranslation;
+    Object.assign(v, patch); sb.from('vocab').update(patch).eq('id', v.id).then(() => {});
+  }
   $('pOverride').classList.toggle('hidden', verdict === 'correct');
   $('pCheck').classList.add('hidden'); $('pReveal').classList.remove('hidden'); $('pNext').focus();
 }
