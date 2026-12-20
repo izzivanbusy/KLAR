@@ -45,6 +45,18 @@
     .row { display:flex; gap: var(--s3); flex-wrap: wrap; align-items:center; }
     .stat { display:flex; gap: var(--s5); margin-top: var(--s3); }
     .stat div b { display:block; font-size: 22px; }
+    .tlog { max-height: 380px; overflow-y: auto; display:flex; flex-direction:column; gap: var(--s3); padding: var(--s2); }
+    .tb { max-width: 86%; padding: 10px 14px; border-radius: 16px; font-size: 15px; line-height: 1.5; }
+    .tb.k { background: var(--surface-2); align-self:flex-start; border-bottom-left-radius: 4px; }
+    .tb.u { background: var(--accent); color:#fff; align-self:flex-end; border-bottom-right-radius: 4px; }
+    .tb.hide .t { filter: blur(6px); cursor: pointer; user-select:none; }
+    .tfb { align-self:flex-end; max-width: 86%; background: var(--amber-lt); border: 1.5px solid var(--amber-border); border-radius: 12px; padding: 8px 12px; font-size: 13px; color: var(--text); }
+    .tfb.good { background: var(--green-lt); border-color: var(--green-border); }
+    .mic { width: 52px; height: 52px; border-radius: 50%; border: 2px solid var(--accent); background: var(--surface); font-size: 22px; flex-shrink:0; cursor:pointer; transition: all var(--t); }
+    .mic:hover { background: var(--accent-lt); }
+    .mic.rec { background: var(--red); border-color: var(--red); animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(192,57,43,.18); } }
+    .sumbox { white-space: pre-wrap; background: var(--surface-2); border-radius: var(--r-lg); padding: var(--s5); font-size: 15px; line-height: 1.65; margin-top: var(--s4); }
     .hidden { display:none !important; }
     .gear { font-size: 18px; color: var(--text-muted); width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
     .gear:hover { background: var(--surface-3); color: var(--text); }
@@ -102,6 +114,7 @@
     <div class="tabs">
       <a href="#" class="tab active" data-tab="upload">Foto hochladen</a>
       <a href="#" class="tab" data-tab="practice">Üben</a>
+      <a href="#" class="tab" data-tab="talk">Sprechen</a>
       <a href="#" class="tab" data-tab="vocab">Vokabeln</a>
     </div>
 
@@ -143,6 +156,11 @@
       <div id="pCard" class="card-big hidden">
         <span class="muted" id="pProgress"></span>
         <div class="card-word" id="pWord"></div>
+        <div class="row" style="justify-content:center;margin:-4px 0 14px">
+          <button class="btn btn--outline btn--sm" id="pSay">🔊 Anhören</button>
+          <button class="btn btn--outline btn--sm" id="pMic">🎤 Nachsprechen</button>
+        </div>
+        <div id="pSpeech" class="muted hidden" style="margin-bottom:12px"></div>
         <div class="row" style="justify-content:center">
           <input class="input" id="pInput" placeholder="Übersetzung aus dem Kopf …" style="max-width:340px" autocomplete="off">
           <button class="btn btn--primary" id="pCheck">Prüfen</button>
@@ -158,6 +176,38 @@
         </div>
       </div>
       <div id="pDone" class="card-big hidden"><div class="card-word">Fertig für heute ✓</div><p class="muted" id="pSummary"></p></div>
+    </div>
+
+
+    <!-- Talk -->
+    <div id="t-talk" class="panel hidden">
+      <div id="talkSetup">
+        <p class="muted" style="margin-bottom:var(--s4)">Führe ein Gespräch mit KLARÖ in deiner Lernsprache. Er spricht, du antwortest per Mikrofon oder Tastatur. Du bekommst dosiertes Feedback und am Ende eine kurze Auswertung.</p>
+        <div class="row" style="gap:var(--s4)">
+          <div><label class="form-label">Niveau</label><br>
+            <select class="input" id="talkLevel" style="margin-top:6px"><option>A1</option><option selected>A2</option><option>B1</option><option>B2</option></select></div>
+          <div style="flex:1;min-width:200px"><label class="form-label">Thema (optional)</label><br>
+            <input class="input" id="talkTopic" placeholder="z.B. im Restaurant bestellen" style="margin-top:6px"></div>
+        </div>
+        <div class="row" style="margin-top:var(--s4);gap:var(--s5)">
+          <label class="muted"><input type="checkbox" id="talkShow" checked> KLARÖ-Text anzeigen</label>
+          <label class="muted"><input type="checkbox" id="talkAuto" checked> Automatisch zuhören</label>
+        </div>
+        <p class="muted hidden" id="talkNote" style="margin-top:12px"></p>
+        <button class="btn btn--primary" id="talkStart" style="margin-top:var(--s5)">Gespräch starten</button>
+      </div>
+
+      <div id="talkLive" class="hidden">
+        <div id="talkLog" class="tlog"></div>
+        <div class="muted" id="talkStatus" style="min-height:22px;margin:10px 0"></div>
+        <div class="row" style="flex-wrap:nowrap">
+          <button class="mic" id="talkMic" title="Sprechen" aria-label="Sprechen">🎤</button>
+          <input class="input" id="talkInput" placeholder="oder hier tippen …" autocomplete="off" style="flex:1">
+          <button class="btn btn--primary btn--sm" id="talkSend">Senden</button>
+        </div>
+        <button class="btn btn--ghost btn--sm" id="talkEnd" style="margin-top:var(--s4)">Gespräch beenden und auswerten</button>
+      </div>
+      <div id="talkSummary" class="hidden"></div>
     </div>
 
     <!-- Vocab list -->
@@ -181,6 +231,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/klar.js"></script>
 <script src="/js/tour.js"></script>
+<script src="/js/speech.js"></script>
 <script>
 
 const sb = getSupabase();
@@ -204,13 +255,13 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
     if (error) return toast('Fehler: ' + error.message, 'error');
     $('newLang').value = ''; openCourse(data);
   };
-  $('backBtn').onclick = e => { e.preventDefault(); show('courses'); loadCourses(); };
+  $('backBtn').onclick = e => { e.preventDefault(); TK.active = false; stopTalkAudio(); show('courses'); loadCourses(); };
   document.querySelectorAll('.tab').forEach(t => t.onclick = e => { e.preventDefault(); tab(t.dataset.tab); });
   $('addLessonBtn').onclick = addLesson;
   $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
   try { $('nativeLang').value = localStorage.getItem('klar_native') || 'Deutsch'; } catch (e) {}
   $('nativeLang').addEventListener('change', () => { try { localStorage.setItem('klar_native', $('nativeLang').value.trim() || 'Deutsch'); } catch (e) {} });
-  setupUpload(); setupPractice(); setupSettings();
+  setupUpload(); setupPractice(); setupSettings(); setupTalk();
   loadCourses();
   $('helpBtn').onclick = () => window.KlarTour ? KlarTour.open() : toast('Anleitung konnte nicht geladen werden (js/tour.js fehlt auf dem Server).', 'error');
   try { if (window.KlarTour) KlarTour.init({ key: 'learn' }); } catch (e) { console.error(e); }
@@ -219,7 +270,8 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
 function show(v) { $('v-courses').classList.toggle('hidden', v !== 'courses'); $('v-course').classList.toggle('hidden', v !== 'course'); }
 function tab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
-  ['upload','practice','vocab'].forEach(n => $('t-' + n).classList.toggle('hidden', n !== name));
+  ['upload','practice','vocab','talk'].forEach(n => $('t-' + n).classList.toggle('hidden', n !== name));
+  if (name !== 'talk') stopTalkAudio();
   if (name === 'practice') startPractice();
   if (name === 'vocab') loadVocabList();
 }
@@ -399,6 +451,21 @@ function setupPractice() {
   $('pCheck').onclick = reveal;
   $('pInput').addEventListener('keydown', e => { if (e.key === 'Enter') reveal(); });
   $('pNext').onclick = () => grade(verdict);
+  $('pSay').onclick = () => { const lc = KlarSpeech.langCode(course.language); if (!KlarSpeech.speak(queue[qi].word, lc)) toast('Vorlesen wird in diesem Browser nicht unterstützt.', 'error'); else if (!KlarSpeech.hasVoice(lc)) toast('Für diese Sprache ist auf deinem Gerät keine Stimme installiert, das Vorlesen klingt evtl. falsch.', 'default'); };
+  if (!KlarSpeech.canListen()) $('pMic').classList.add('hidden');
+  $('pMic').onclick = async () => {
+    const v = queue[qi], lc = KlarSpeech.langCode(course.language), out = $('pSpeech');
+    $('pMic').disabled = true; $('pMic').textContent = '🎤 Ich höre zu …'; out.classList.add('hidden');
+    try {
+      const r = await KlarSpeech.listen(lc);
+      const s = KlarSpeech.similarity(r.transcript, v.word), pct = Math.round(s * 100);
+      const [col, txt] = s >= 0.9 ? ['var(--green)', 'Sehr gut verstanden'] : s >= 0.7 ? ['var(--amber)', 'Fast, versuch es nochmal'] : ['var(--red)', 'Noch nicht ganz, hör dir das Wort nochmal an'];
+      out.innerHTML = `<b style="color:${col}">${txt}</b> · verstanden: „${escHtml(r.transcript)}" (${pct} %)<br><span style="font-size:12px">Die Spracherkennung korrigiert oft automatisch. Nimm es als Hinweis, nicht als Note.</span>`;
+    } catch (e) {
+      out.textContent = { 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen.', 'no-speech': 'Ich habe nichts gehört. Nochmal?' }[e.message] || 'Spracherkennung hat nicht geklappt.';
+    }
+    out.classList.remove('hidden'); $('pMic').disabled = false; $('pMic').textContent = '🎤 Nachsprechen';
+  };
   $('pOverride').onclick = () => grade('correct');
   document.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !$('pReveal').classList.contains('hidden') && document.activeElement.tagName !== 'BUTTON') grade(verdict);
@@ -415,7 +482,7 @@ function nextCard() {
   const v = queue[qi];
   $('pCard').classList.remove('hidden'); $('pReveal').classList.add('hidden');
   $('pProgress').textContent = `${qi + 1} / ${queue.length}`;
-  $('pWord').textContent = v.word; $('pInput').value = ''; $('pInput').disabled = false; $('pInput').className = 'input';
+  $('pWord').textContent = v.word; $('pSpeech').classList.add('hidden'); $('pInput').value = ''; $('pInput').disabled = false; $('pInput').className = 'input';
   $('pCheck').classList.remove('hidden'); $('pCheck').disabled = false; $('pCheck').textContent = 'Prüfen'; $('pInput').focus();
 }
 
@@ -463,7 +530,8 @@ async function reveal() {
   $('pVerdictTitle').textContent = LABEL[verdict]; $('pComment').textContent = res.comment;
   $('pAnswer').textContent = v.translation || '—';
   const ex = v.example || res.example || '', exT = v.example_translation || res.exampleTranslation || '';
-  $('pExample').innerHTML = ex ? `<span>${escHtml(ex)}</span>` + (exT ? `<br><em style="color:var(--text-subtle)">${escHtml(exT)}</em>` : '') : '';
+  $('pExample').innerHTML = ex ? `<span>${escHtml(ex)}</span> <button class="gear" id="pExSay" style="width:28px;height:28px;font-size:14px" title="Satz anhören">🔊</button>` + (exT ? `<br><em style="color:var(--text-subtle)">${escHtml(exT)}</em>` : '') : '';
+  if ($('pExSay')) $('pExSay').onclick = () => KlarSpeech.speak(ex, KlarSpeech.langCode(course.language));
   // fehlende Beispielsätze/Übersetzungen dauerhaft speichern
   if ((res.example || res.exampleTranslation) && (!v.example || !v.example_translation)) {
     const patch = {}; if (!v.example && res.example) patch.example = res.example; if (!v.example_translation && res.exampleTranslation) patch.example_translation = res.exampleTranslation;
@@ -535,6 +603,94 @@ function setupSettings() {
     if (error) return toast('Fehler: ' + error.message, 'error');
     toast('Kurs gelöscht', 'success'); closeSettings(); show('courses'); course = null; loadCourses();
   };
+}
+
+
+/* ── SPRECHEN MIT KLARÖ ── */
+const TK = { msgs: [], busy: false, active: false, words: [], lc: 'en-US' };
+function stopTalkAudio() { try { KlarSpeech.stopSpeaking(); KlarSpeech.stopListening(); } catch (e) {} if ($('talkMic')) $('talkMic').classList.remove('rec'); }
+function tStatus(t) { $('talkStatus').textContent = t || ''; }
+async function talkAuth() { const { data: { session } } = await sb.auth.getSession(); return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token }; }
+
+function setupTalk() {
+  $('talkStart').onclick = startTalk;
+  $('talkMic').onclick = () => listenTalk();
+  $('talkSend').onclick = () => sendTalk($('talkInput').value);
+  $('talkInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendTalk($('talkInput').value); });
+  $('talkEnd').onclick = endTalk;
+  if (!KlarSpeech.canListen()) { $('talkMic').classList.add('hidden'); $('talkNote').textContent = 'Spracheingabe wird in diesem Browser nicht unterstützt. Du kannst tippen, KLARÖ spricht trotzdem. Safari und Chrome gehen.'; $('talkNote').classList.remove('hidden'); }
+}
+
+async function startTalk() {
+  TK.lc = KlarSpeech.langCode(course.language); TK.msgs = []; TK.active = true; TK.busy = false;
+  $('talkLog').innerHTML = ''; $('talkSummary').classList.add('hidden'); $('talkSetup').classList.add('hidden'); $('talkLive').classList.remove('hidden');
+  if (!KlarSpeech.hasVoice(TK.lc)) toast('Für diese Sprache ist auf deinem Gerät keine Stimme installiert. Das Vorlesen klingt evtl. falsch.', 'default');
+  const { data } = await lf(sb.from('vocab').select('word').eq('course_id', course.id)).order('next_review').limit(12);
+  TK.words = (data || []).map(x => x.word);
+  await talkTurn(null);
+}
+
+function addBubble(cls, text, hide) {
+  const b = document.createElement('div'); b.className = 'tb ' + cls + (hide ? ' hide' : '');
+  b.innerHTML = `<span class="t">${escHtml(text)}</span>`;
+  if (hide) b.onclick = () => b.classList.remove('hide');
+  $('talkLog').appendChild(b); $('talkLog').scrollTop = $('talkLog').scrollHeight; return b;
+}
+function addFeedback(f, better) {
+  const d = document.createElement('div'); d.className = 'tfb';
+  d.innerHTML = `💡 ${escHtml(f)}` + (better ? `<br><b>${escHtml(better)}</b> <button class="gear" style="width:26px;height:26px;font-size:13px" title="Anhören">🔊</button>` : '');
+  const btn = d.querySelector('button'); if (btn) btn.onclick = () => KlarSpeech.speak(better, TK.lc);
+  $('talkLog').appendChild(d); $('talkLog').scrollTop = $('talkLog').scrollHeight;
+}
+
+async function talkApi(body) {
+  const r = await fetch('/api/learn/talk', { method: 'POST', headers: await talkAuth(), body: JSON.stringify({ language: course.language, nativeLanguage: $('nativeLang').value.trim() || 'Deutsch', level: $('talkLevel').value, topic: $('talkTopic').value.trim(), words: TK.words, ...body }) });
+  if (!r.ok) throw new Error('talk');
+  return r.json();
+}
+
+async function talkTurn(userText) {
+  TK.busy = true; $('talkSend').disabled = true; tStatus('KLARÖ denkt nach …');
+  try {
+    const apiMsgs = TK.msgs.length ? TK.msgs : [{ role: 'user', content: '[Start]' }];
+    const out = await talkApi({ action: 'turn', messages: apiMsgs });
+    TK.msgs.push({ role: 'assistant', content: out.reply });
+    if (out.feedback) addFeedback(out.feedback, out.better);
+    addBubble('k', out.reply, !$('talkShow').checked);
+    tStatus('KLARÖ spricht …');
+    const auto = () => { tStatus(''); if (TK.active && $('talkAuto').checked && KlarSpeech.canListen()) listenTalk(true); };
+    if (!KlarSpeech.speak(out.reply, TK.lc, auto)) auto();
+  } catch (e) { tStatus('Das hat nicht geklappt. Versuch es nochmal.'); }
+  TK.busy = false; $('talkSend').disabled = false;
+}
+
+async function listenTalk(fromAuto) {
+  if ($('talkMic').classList.contains('rec') || TK.busy) return;
+  KlarSpeech.stopSpeaking(); $('talkMic').classList.add('rec'); tStatus('Ich höre zu …');
+  try {
+    const r = await KlarSpeech.listen(TK.lc);
+    $('talkMic').classList.remove('rec'); sendTalk(r.transcript);
+  } catch (e) {
+    $('talkMic').classList.remove('rec');
+    tStatus({ 'not-allowed': 'Mikrofon-Zugriff blockiert. Erlaube ihn in den Browser-Einstellungen.', 'service-not-allowed': 'Mikrofon-Zugriff blockiert.', 'no-speech': 'Ich habe nichts gehört. Tippe auf das Mikrofon, wenn du bereit bist.' }[e.message] || 'Spracheingabe hat nicht geklappt. Tippe auf das Mikrofon oder schreib.');
+  }
+}
+
+function sendTalk(text) {
+  text = (text || '').trim(); if (!text || TK.busy || !TK.active) return;
+  $('talkInput').value = ''; KlarSpeech.stopSpeaking();
+  TK.msgs.push({ role: 'user', content: text }); addBubble('u', text, false);
+  talkTurn(text);
+}
+
+async function endTalk() {
+  TK.active = false; stopTalkAudio(); tStatus('');
+  const said = TK.msgs.filter(m => m.role === 'user').length;
+  $('talkLive').classList.add('hidden'); $('talkSetup').classList.remove('hidden');
+  if (!said) return;
+  const box = $('talkSummary'); box.classList.remove('hidden'); box.innerHTML = '<p class="muted">KLARÖ schreibt deine Auswertung …</p>';
+  try { const out = await talkApi({ action: 'summary', messages: TK.msgs }); box.innerHTML = `<h2 class="h-sm" style="margin-top:var(--s5)">Deine Auswertung</h2><div class="sumbox"></div>`; box.querySelector('.sumbox').textContent = out.summary; }
+  catch (e) { box.innerHTML = '<p class="muted">Die Auswertung hat nicht geklappt.</p>'; }
 }
 
 /* ── VOCAB LIST ── */
