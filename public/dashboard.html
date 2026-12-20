@@ -192,7 +192,7 @@
   const progress  = progressRes.data || [];
   const lessons   = lessonsRes.data  || [];
   const completed = progress.filter(p => p.status === 'completed');
-  const totalPublished = lessons.length || 20;
+  const totalPublished = lessons.length;
 
   // ── Header ───────────────────────────────────────────────
   const greeting = getGreeting();
@@ -233,6 +233,16 @@
     document.getElementById('progressLabel').textContent = `${completed.length} / ${totalPublished} lessons`;
     document.getElementById('progressPct').textContent   = `${pct}%`;
     document.getElementById('progressFill').style.width  = `${pct}%`;
+  } else if (lessons.length === 0) {
+    document.getElementById('continueCard').innerHTML = `
+      <div class="continue-card">
+        <div class="continue-lesson-info">
+          <div class="continue-lesson-title">Willkommen bei Klar</div>
+          <div class="continue-lesson-sub">Noch keine Lektionen veröffentlicht. Starte direkt mit deinem eigenen Kurs.</div>
+        </div>
+        <a href="/learn.html" class="btn btn--white-accent">Selbst lernen →</a>
+      </div>
+    `;
   } else {
     document.getElementById('continueCard').innerHTML = `
       <div class="continue-card">

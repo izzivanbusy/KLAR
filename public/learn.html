@@ -56,7 +56,7 @@
         <input class="input" id="newLang" placeholder="z.B. Schwedisch" style="flex:1;min-width:200px">
         <button class="btn btn--primary" id="createBtn">Kurs erstellen</button>
       </div>
-      <p class="form-hint">Dein Kurs heißt dann z.B. „<span id="titlePreview">Izzi's Schwedisch</span>".</p>
+      <p class="form-hint">Dein Kurs heißt dann „<span id="titlePreview">Izzi's Schwedisch</span>".</p>
     </div>
     <div class="course-list" id="courseList"></div>
   </section>
@@ -132,7 +132,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/klar.js"></script>
 <script>
-const { getSupabase, requireAuth, renderAppNav, toast, escHtml } = Klar;
+
 const sb = getSupabase();
 let user, username, course = null, queue = [], qi = 0, right = 0;
 const $ = id => document.getElementById(id);
