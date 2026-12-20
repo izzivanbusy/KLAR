@@ -52,7 +52,8 @@
     .cm__card { background: var(--bg); border-radius: 20px; padding: var(--s6); width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); position: relative; }
     .cm__card h3 { font-size: 20px; font-weight: 800; margin-bottom: var(--s4); }
     .cm__x { position:absolute; top:10px; right:14px; font-size: 26px; color: var(--text-muted); }
-    .cm__act { display:grid; gap: var(--s2); margin-top: var(--s5); border-top: 1px solid var(--border); padding-top: var(--s4); }
+    .cm__act .btn { width:100%; white-space:normal; text-align:center; line-height:1.4; }
+    .cm__act { display:grid; grid-template-columns: minmax(0,1fr); gap: var(--s2); margin-top: var(--s5); border-top: 1px solid var(--border); padding-top: var(--s4); }
     .pbar { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin-top: 10px; }
     .pfill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .6s ease; }
     .lbar { display:flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s5); align-items:center; }
@@ -527,7 +528,7 @@ function setupSettings() {
 
   $('cDel').onclick = async () => {
     if (!editing) return;
-    if (!delArmed) { delArmed = true; $('cDel').textContent = 'Wirklich löschen? Alle Lektionen und Vokabeln gehen verloren. Nochmal klicken.'; return; }
+    if (!delArmed) { delArmed = true; $('cDel').textContent = 'Wirklich löschen? Alles geht verloren. Nochmal klicken.'; return; }
     const { error } = await sb.from('self_courses').delete().eq('id', editing.id);
     if (error) return toast('Fehler: ' + error.message, 'error');
     toast('Kurs gelöscht', 'success'); closeSettings(); show('courses'); course = null; loadCourses();
