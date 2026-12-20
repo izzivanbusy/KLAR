@@ -193,8 +193,8 @@ app.post('/api/learn/extract', async (req, res) => {
 
     const prompt = `Das Foto zeigt handschriftliche Lernnotizen einer Person, die ${language || 'eine Sprache'} lernt. Ihre Muttersprache: ${nativeLanguage || 'Deutsch'}.
 
-Das Foto kann eine bedruckte Lehrbuchseite mit handschriftlichen Ergänzungen sein. Konzentriere dich auf das, was die Person SELBST geschrieben hat (Vokabeln, Übersetzungen, Merksätze, Mindmaps). Gedruckten Text nur nehmen, wenn er handschriftlich markiert/ergänzt wurde. Maximal 60 Einträge.
-Lies die Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sätze.
+Das Foto kann eine bedruckte Lehrbuchseite mit handschriftlichen Ergänzungen sein. Berücksichtige ALLE Inhalte: den gedruckten Text des Lehrbuchs (Vokabeln, Wendungen, Beispielsätze, Grammatikkästen) UND die handschriftlichen Notizen, Übersetzungen und Mindmaps. Handschriftliche Übersetzungen haben Vorrang vor eigenen Ergänzungen. Fasse Doppeltes zusammen. Maximal 100 Einträge.
+Lies Druck und Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sätze.
 - "word": Wort oder Wendung in der Zielsprache (${language}), orthografisch korrigiert
 - "translation": Übersetzung in ${nativeLanguage || 'Deutsch'} (aus den Notizen, falls vorhanden, sonst ergänzen)
 - "example": kurzer Beispielsatz in der Zielsprache (aus den Notizen oder selbst ergänzt, einfach)
