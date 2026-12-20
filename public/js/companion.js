@@ -1,5 +1,5 @@
 /**
- * Klar — Max Companion Widget
+ * Klar — KLARÖ Companion Widget
  * Floating chat bubble on every page.
  */
 
@@ -252,7 +252,7 @@
   // ── Build DOM ─────────────────────────────────────────────
   const btn = document.createElement('button');
   btn.id = 'max-btn';
-  btn.title = 'Chat with Max';
+  btn.title = 'Chat mit KLARÖ';
   btn.innerHTML = `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
@@ -264,9 +264,9 @@
   panel.id = 'max-panel';
   panel.innerHTML = `
     <div id="max-header">
-      <div id="max-avatar">M</div>
+      <div id="max-avatar">K</div>
       <div id="max-header-info">
-        <div id="max-header-name">Max</div>
+        <div id="max-header-name">KLARÖ</div>
         <div id="max-header-status">Online — ask me anything</div>
       </div>
       <a id="max-fullpage" href="/chat.html" title="Open full chat" target="_blank">
@@ -302,9 +302,9 @@
 
   // ── Greeting ──────────────────────────────────────────────
   const greetings = [
-    'Hallo! Ich bin Max — dein Klar-Begleiter. Deutsch-Fragen, Grammatik, Kultur, oder einfach quatschen — ich bin dabei. Was liegt an?',
-    'Hey! Max hier. Egal ob Konjunktiv II, ein frustrierter "WHY IS GERMAN LIKE THIS"-Moment oder eine einfache Vokabelfrage — frag los.',
-    'Hi! Ich bin Max. Dein Companion hier bei Klar. Was beschäftigt dich heute?'
+    'Hallo! Ich bin KLARÖ. Frag mich alles: Grammatik, Wörter, Beispiele, Übersetzungen, oder wie du besser lernst. Was liegt an?',
+    'Hey, KLARÖ hier. Egal ob Vokabelfrage, Lernfrust oder einfach quatschen: Ich bin dabei.',
+    'Hi! Ich bin KLARÖ, dein Lernbegleiter. Womit fangen wir an?'
   ];
   addMessage('assistant', greetings[Math.floor(Math.random() * greetings.length)]);
 
@@ -333,7 +333,7 @@
 
     const avatar = document.createElement('div');
     avatar.className = 'max-msg-avatar';
-    avatar.textContent = role === 'assistant' ? 'M' : 'Du';
+    avatar.textContent = role === 'assistant' ? 'K' : 'Du';
 
     const bubble = document.createElement('div');
     bubble.className = 'max-msg-bubble';
@@ -353,7 +353,7 @@
 
     const avatar = document.createElement('div');
     avatar.className = 'max-msg-avatar';
-    avatar.textContent = 'M';
+    avatar.textContent = 'K';
 
     const bubble = document.createElement('div');
     bubble.className = 'max-msg-bubble max-typing';
@@ -406,7 +406,7 @@
       const res = await fetch('/api/companion', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: apiMessages })
+        body: JSON.stringify({ messages: apiMessages, context: Object.assign({ page: location.pathname }, window.KLAR_CONTEXT || {}) })
       });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -424,7 +424,7 @@
       wrapEl.className = 'max-msg assistant';
       const avatarEl = document.createElement('div');
       avatarEl.className = 'max-msg-avatar';
-      avatarEl.textContent = 'M';
+      avatarEl.textContent = 'K';
       bubble = document.createElement('div');
       bubble.className = 'max-msg-bubble';
       bubble.innerHTML = '<span class="max-cursor">▊</span>';
@@ -462,7 +462,7 @@
     } catch (err) {
       removeTypingIndicator();
       addMessage('assistant', 'Ups, da ist was schiefgelaufen. Versuch es nochmal!');
-      console.error('[Max]', err);
+      console.error('[KLARÖ]', err);
     }
 
     isStreaming = false;
