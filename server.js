@@ -299,6 +299,80 @@ UEBERSETZUNG: Übersetzung`;
 });
 
 
+// ── POST /api/learn/talk ──────────────────────────────────────
+/**
+ * Sprechübung mit KLARÖ.
+ * Body: { action: 'turn'|'summary', messages, language, nativeLanguage, level, topic, words[] }
+ * turn    -> { reply, feedback, better }
+ * summary -> { summary }
+ */
+app.post('/api/learn/talk', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not logged in' });
+    const { createClient } = require('@supabase/supabase-js');
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: { user }, error: authErr } = await sb.auth.getUser(token);
+    if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+
+    const clip = (v, n = 120) => String(v || '').replace(/[\r\n]+/g, ' ').slice(0, n);
+    const { action, messages, language, nativeLanguage, level, topic, words } = req.body;
+    const L = clip(language, 40), N = clip(nativeLanguage, 40) || 'Deutsch', LV = ['A1', 'A2', 'B1', 'B2'].includes(level) ? level : 'A2';
+    const msgs = (Array.isArray(messages) ? messages : []).slice(-20)
+      .map(m => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 800) }));
+    if (!msgs.length || msgs[0].role !== 'user') return res.status(400).json({ error: 'bad messages' });
+
+    if (action === 'summary') {
+      const transcript = msgs.map(m => (m.role === 'user' ? 'Lernende Person: ' : 'KLARÖ: ') + m.content).join('\n');
+      const r = await anthropic.messages.create({
+        model: 'claude-haiku-4-5-20251001', max_tokens: 900,
+        system: `Du bist KLARÖ, ein warmer, ehrlicher Lernbegleiter. Die Person hat ein Sprechgespräch in ${L} (Niveau ${LV}) geübt. Die Texte stammen teils aus Spracherkennung, bewerte also keine Satzzeichen, Groß-/Kleinschreibung oder Aussprache.`,
+        messages: [{ role: 'user', content: `Gespräch:\n${transcript}\n\nSchreibe eine kurze Auswertung auf ${N}, in diesem Aufbau (Zeilenumbrüche, kein Markdown, keine Sternchen):\nWas gut lief: 1 bis 2 konkrete Punkte.\nDarauf lohnt sich ein Blick: 2 bis 3 Punkte, jeweils "falsch → besser" mit kurzem Grund.\nNeue nützliche Wendungen: 3 bis 5 aus dem Gespräch mit Übersetzung.\nNächster Schritt: ein konkreter, kleiner Übungsvorschlag.\nNur, was wirklich im Gespräch vorkam. Wenn es sehr kurz war, halte die Auswertung kurz.` }],
+      });
+      return res.json({ summary: r.content.filter(b => b.type === 'text').map(b => b.text).join('').trim() });
+    }
+
+    const wl = (Array.isArray(words) ? words : []).slice(0, 12).map(w => clip(w, 40)).filter(Boolean);
+    const system = `Du bist KLARÖ und führst mit einer lernenden Person ein GESPROCHENES Gespräch in ${L}. Niveau: ${LV}. Ihre Muttersprache: ${N}.
+Thema: ${clip(topic, 100) || 'freies, alltägliches Gespräch'}.
+${wl.length ? `Ziel-Vokabeln (baue einige natürlich ein oder lade zur Verwendung ein, nicht abfragen): ${wl.join(', ')}.` : ''}
+
+Wenn die erste Nachricht "[Start]" ist: Begrüße kurz und stelle eine einfache erste Frage zum Thema. FEEDBACK und BETTER sind dann "-".
+
+REPLY (wird laut vorgelesen):
+- Nur ${L}. 1 bis 3 kurze Sätze, passend zu ${LV} (A1: sehr einfach, kurze Sätze, Grundwortschatz; B2: natürlich, auch Nebensätze).
+- Reagiere inhaltlich auf das, was gesagt wurde, mit Persönlichkeit. Ende mit genau einer einfachen Rückfrage.
+- Kein Markdown, keine Emojis, keine Klammern oder Regieanweisungen.
+
+FEEDBACK (auf ${N}, höchstens 2 Sätze):
+- Dosiert: Höchstens EIN Punkt pro Runde, der wichtigste (verhindert Verständnis, wiederholt sich oder ist Kernstruktur des Niveaus).
+- Kleine Fehler korrigierst du lieber indirekt, indem du den richtigen Ausdruck in REPLY natürlich verwendest.
+- Wenn nichts Wesentliches falsch war: "-". Etwa alle 3 bis 4 Runden ein kurzes, konkretes Lob, wenn es verdient ist.
+- Freundlich, nie belehrend.
+- Die Eingaben stammen oft aus Spracherkennung: Groß-/Kleinschreibung, Satzzeichen und einzelne unplausible Wörter können Erkennungsfehler sein. Kritisiere das nicht und beurteile keine Aussprache.
+
+BETTER: Wenn FEEDBACK einen Fehler betrifft: der korrigierte Satz der Person in ${L}. Sonst "-".
+
+Antworte EXAKT in diesem Format, jede Angabe in einer Zeile:
+REPLY: ...
+FEEDBACK: ...
+BETTER: ...`;
+
+    const r = await anthropic.messages.create({ model: 'claude-haiku-4-5-20251001', max_tokens: 500, system, messages: msgs });
+    const raw = r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const grab = k => { const m = raw.match(new RegExp(k + ':\\s*(.+)', 'i')); return m ? m[1].trim() : ''; };
+    const dash = v => (!v || /^[-–—]+$/.test(v)) ? '' : v;
+    const reply = grab('REPLY');
+    if (!reply) throw new Error('unparsable: ' + raw.slice(0, 200));
+    res.json({ reply, feedback: dash(grab('FEEDBACK')), better: dash(grab('BETTER')) });
+
+  } catch (err) {
+    console.error('[/api/learn/talk] Error:', err.message);
+    res.status(500).json({ error: 'talk failed' });
+  }
+});
+
+
 // ── POST /api/admin/upload ────────────────────────────────────
 /**
  * Uploads a base64-encoded file to Supabase Storage.
