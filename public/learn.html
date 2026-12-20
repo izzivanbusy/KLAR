@@ -229,7 +229,7 @@ async function handleFile(file) {
       body: JSON.stringify({ imageBase64: dataUrl.split(',')[1], mediaType: 'image/jpeg', language: course.language, nativeLanguage: $('nativeLang').value.trim() || 'Deutsch' }),
     });
     const out = await res.json();
-    if (!res.ok) throw new Error(out.error || 'Fehler');
+    if (!res.ok) throw new Error((out.error || 'Fehler') + (out.detail ? ' [' + out.detail + ']' : ''));
     $('extracting').classList.add('hidden');
     $('reviewBody').innerHTML = '';
     if (!out.items.length) return toast('Ich konnte nichts erkennen. Anderes Foto?', 'error');

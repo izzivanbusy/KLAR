@@ -1,10 +1,214 @@
 <!DOCTYPE html>
-<html>
+<html lang="de">
 <head>
   <meta charset="UTF-8">
-  <meta http-equiv="refresh" content="0; url=/login.html">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Klar — Lernen, das hängen bleibt</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/klar.css">
+  <style>
+    .top { position: sticky; top: 0; z-index: 50; background: rgba(248,247,244,.9); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+    .top__in { max-width: var(--max-w); margin: 0 auto; padding: 0 var(--gutter); height: 68px; display: flex; align-items: center; justify-content: space-between; }
+    .logo { font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+    .logo i { display:inline-block; width:7px; height:7px; background:var(--accent); border-radius:50%; margin-left:2px; }
+    .top__r { display:flex; gap: var(--s3); align-items:center; }
+    .lang { font-size: 13px; font-weight: 600; color: var(--text-muted); padding: 6px 10px; border-radius: 8px; }
+    .lang:hover { background: var(--surface-3); }
+
+    .hero { max-width: var(--max-w); margin: 0 auto; padding: 96px var(--gutter) 72px; }
+    .hero h1 { font-size: clamp(40px, 7vw, 76px); font-weight: 800; letter-spacing: -.04em; line-height: 1.02; max-width: 14ch; }
+    .hero h1 em { font-style: normal; color: var(--accent); }
+    .hero p.lead { font-size: clamp(17px, 2vw, 21px); color: var(--text-muted); max-width: 56ch; margin-top: var(--s6); line-height: 1.6; }
+    .hero .cta { display:flex; gap: var(--s3); flex-wrap: wrap; margin-top: var(--s8); }
+
+    .sec { max-width: var(--max-w); margin: 0 auto; padding: 56px var(--gutter); }
+    .sec h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 800; letter-spacing: -.03em; line-height: 1.1; }
+    .sec .sub { color: var(--text-muted); margin-top: var(--s3); max-width: 60ch; }
+    .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s8); }
+    .grid3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: var(--s5); margin-top: var(--s8); }
+    .box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-xl); padding: var(--s8); }
+    .box h3 { font-size: 22px; font-weight: 800; letter-spacing: -.02em; }
+    .box .tag { font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); display:block; margin-bottom: var(--s3); }
+    .box ul { list-style: none; margin-top: var(--s5); display:grid; gap: var(--s3); }
+    .box li { padding-left: 22px; position: relative; color: var(--text); font-size: 15px; line-height: 1.5; }
+    .box li::before { content:'✓'; position:absolute; left:0; color: var(--accent); font-weight: 800; }
+    .step { padding: var(--s6); border-radius: var(--r-lg); background: var(--surface-2); }
+    .step b { display:block; font-size: 32px; font-weight: 800; color: var(--accent); }
+    .step h4 { font-size: 17px; font-weight: 700; margin: var(--s2) 0; }
+    .step p { font-size: 14px; color: var(--text-muted); }
+    .klaro { background: #1A1614; color: #F8F7F4; border-radius: var(--r-xl); padding: var(--s10); }
+    .klaro h2 { color: #F8F7F4; }
+    .klaro p { color: rgba(248,247,244,.65); margin-top: var(--s4); max-width: 60ch; }
+    .price { display:grid; grid-template-columns: repeat(4,1fr); gap: var(--s3); margin-top: var(--s6); }
+    .price div { border: 1px solid var(--border); border-radius: var(--r-lg); padding: var(--s5); background: var(--surface); }
+    .price b { font-size: 24px; font-weight: 800; display:block; }
+    .price span { font-size: 13px; color: var(--text-muted); }
+    footer { text-align:center; color: var(--text-subtle); font-size: 13px; padding: 48px 0 64px; }
+
+    /* Modal */
+    .modal { position: fixed; inset: 0; background: rgba(26,22,20,.55); display:none; align-items:center; justify-content:center; z-index: 100; padding: 20px; }
+    .modal.open { display:flex; }
+    .modal__card { background: var(--bg); border-radius: 24px; padding: var(--s8); max-width: 640px; width: 100%; position: relative; box-shadow: var(--shadow-lg); }
+    .modal__x { position:absolute; top: 14px; right: 16px; font-size: 26px; color: var(--text-muted); width:36px; height:36px; border-radius:50%; }
+    .modal__x:hover { background: var(--surface-3); }
+    .modal h3 { font-size: 26px; font-weight: 800; letter-spacing: -.03em; }
+    .choices { display:grid; grid-template-columns: 1fr 1fr; gap: var(--s4); margin-top: var(--s6); }
+    .choice { display:block; text-align:left; background: var(--surface); border: 2px solid var(--border); border-radius: var(--r-lg); padding: var(--s6); transition: all var(--t); }
+    .choice:hover { border-color: var(--accent); background: var(--accent-lt); transform: translateY(-2px); }
+    .choice b { display:block; font-size: 22px; font-weight: 800; letter-spacing: .02em; }
+    .choice span { display:block; font-size: 14px; color: var(--text-muted); margin-top: var(--s2); line-height: 1.5; }
+
+    @media (max-width: 760px) {
+      .grid2, .grid3, .choices { grid-template-columns: 1fr; }
+      .price { grid-template-columns: 1fr 1fr; }
+      .hero { padding-top: 56px; }
+    }
+  </style>
 </head>
 <body>
-  <script>window.location.href = '/login.html';</script>
+
+<header class="top">
+  <div class="top__in">
+    <a href="/" class="logo">Klar<i></i></a>
+    <div class="top__r">
+      <button class="lang" id="langBtn">EN</button>
+      <button class="btn btn--primary btn--sm" id="loginBtn" data-i="login">Login</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <h1 data-i="h1"></h1>
+  <p class="lead" data-i="lead"></p>
+  <div class="cta">
+    <button class="btn btn--primary btn--lg" id="heroCta" data-i="cta"></button>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 data-i="whoH"></h2>
+  <div class="grid2">
+    <div class="box">
+      <span class="tag" data-i="learnTag"></span>
+      <h3 data-i="learnH"></h3>
+      <ul id="learnList"></ul>
+    </div>
+    <div class="box">
+      <span class="tag" data-i="teachTag"></span>
+      <h3 data-i="teachH"></h3>
+      <ul id="teachList"></ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 data-i="howH"></h2>
+  <div class="grid3" id="steps"></div>
+</section>
+
+<section class="sec">
+  <div class="klaro">
+    <h2>KLARÖ</h2>
+    <p data-i="klaro"></p>
+  </div>
+</section>
+
+<section class="sec">
+  <h2 data-i="priceH"></h2>
+  <p class="sub" data-i="priceSub"></p>
+  <div class="price" id="price"></div>
+</section>
+
+<footer>Klar · erfolgreich-mit-deutsch.de</footer>
+
+<!-- Login modal -->
+<div class="modal" id="modal" role="dialog" aria-modal="true">
+  <div class="modal__card">
+    <button class="modal__x" id="modalX" aria-label="Close">×</button>
+    <h3 data-i="modalH"></h3>
+    <div class="choices">
+      <a class="choice" href="/login.html?as=learner">
+        <b data-i="mLearn"></b><span data-i="mLearnD"></span>
+      </a>
+      <a class="choice" href="/login.html?as=teacher">
+        <b data-i="mTeach"></b><span data-i="mTeachD"></span>
+      </a>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="/js/klar.js"></script>
+<script>
+const T = {
+  de: {
+    login: 'Login',
+    h1: 'Lernen, das <em>hängen bleibt.</em>',
+    lead: 'Klar hilft dir, Lernen zu systematisieren, mit neurobasierten und evidenzgestützten Methoden. Ob du dir selbst etwas beibringst oder andere unterrichtest.',
+    cta: 'Loslegen',
+    whoH: 'Für wen ist Klar?',
+    learnTag: 'Lernen', learnH: 'Für Selbstlernende',
+    learn: ['Eigene Kurse in jeder Sprache, in deinem Tempo', 'Foto deiner handschriftlichen Notizen hochladen, Klar baut daraus dein Vokabular', 'Üben mit Spaced Repetition und aktivem Abrufen', 'KLARÖ erklärt, korrigiert und motiviert'],
+    teachTag: 'Lehren', teachH: 'Für Lehrende',
+    teach: ['Lehrplan und Kurse einfach selbst gestalten', 'KLARÖ bringt bewährte Lernmethoden in deinen Kurs', 'Teilnehmende per individuellem Kurs-Link einladen', 'Kostenlos starten'],
+    howH: 'So funktioniert es',
+    steps: [['1', 'Kurs anlegen', 'Sag Klar, was du lernen oder lehren willst.'], ['2', 'Inhalte einbringen', 'Eigene Notizen als Foto oder Lektionen mit Video und Material.'], ['3', 'Dranbleiben', 'Wiederholungen kommen genau dann, wenn du sie brauchst.']],
+    klaro: 'KLARÖ ist dein KI-Lernpartner. Er kennt bewährte Methoden wie Spaced Repetition, aktives Abrufen und Lernen durch Lehren und hilft dir, sie in deinem Alltag oder in deinem Kurs umzusetzen.',
+    priceH: 'Für Lehrende', priceSub: 'Du zahlst erst, wenn dein Kurs wächst.',
+    price: [['Kostenlos', 'unter 5 Teilnehmende'], ['50 €', '5–10 Teilnehmende'], ['100 €', '10–30 Teilnehmende'], ['Individuell', 'ab 30, mit Account Manager']],
+    modalH: 'Wie möchtest du Klar nutzen?',
+    mLearn: 'LERNEN', mLearnD: 'Ich lerne selbst oder wurde zu einem Kurs eingeladen.',
+    mTeach: 'LEHREN', mTeachD: 'Ich möchte Kurse erstellen und Teilnehmende einladen.',
+    dash: 'Zum Dashboard'
+  },
+  en: {
+    login: 'Login',
+    h1: 'Learning that <em>sticks.</em>',
+    lead: 'Klar helps you systematize learning with brain-based, evidence-backed methods. Whether you teach yourself or teach others.',
+    cta: 'Get started',
+    whoH: 'Who is Klar for?',
+    learnTag: 'Learn', learnH: 'For self-learners',
+    learn: ['Your own courses in any language, at your pace', 'Upload a photo of your handwritten notes and Klar builds your vocabulary', 'Practice with spaced repetition and active recall', 'KLARÖ explains, corrects and keeps you going'],
+    teachTag: 'Teach', teachH: 'For teachers',
+    teach: ['Design your curriculum and courses with ease', 'KLARÖ brings proven learning methods into your course', 'Invite participants with an individual course link', 'Start for free'],
+    howH: 'How it works',
+    steps: [['1', 'Create a course', 'Tell Klar what you want to learn or teach.'], ['2', 'Bring your content', 'Your own notes as a photo, or lessons with video and materials.'], ['3', 'Keep going', 'Reviews arrive exactly when you need them.']],
+    klaro: 'KLARÖ is your AI study partner. It knows proven methods like spaced repetition, active recall and learning by teaching, and helps you apply them in your daily routine or your course.',
+    priceH: 'For teachers', priceSub: 'You only pay once your course grows.',
+    price: [['Free', 'under 5 participants'], ['€50', '5–10 participants'], ['€100', '10–30 participants'], ['Custom', '30+, with an account manager']],
+    modalH: 'How would you like to use Klar?',
+    mLearn: 'LEARN', mLearnD: 'I study on my own or was invited to a course.',
+    mTeach: 'TEACH', mTeachD: 'I want to create courses and invite participants.',
+    dash: 'Go to dashboard'
+  }
+};
+let lang = localStorage.getItem('klar_lang') || ((navigator.language || 'de').startsWith('de') ? 'de' : 'en');
+let loggedIn = false;
+
+function render() {
+  const t = T[lang];
+  document.documentElement.lang = lang;
+  document.querySelectorAll('[data-i]').forEach(el => { const v = t[el.dataset.i]; if (typeof v === 'string') el.innerHTML = v; });
+  document.getElementById('learnList').innerHTML = t.learn.map(x => `<li>${x}</li>`).join('');
+  document.getElementById('teachList').innerHTML = t.teach.map(x => `<li>${x}</li>`).join('');
+  document.getElementById('steps').innerHTML = t.steps.map(s => `<div class="step"><b>${s[0]}</b><h4>${s[1]}</h4><p>${s[2]}</p></div>`).join('');
+  document.getElementById('price').innerHTML = t.price.map(p => `<div><b>${p[0]}</b><span>${p[1]}</span></div>`).join('');
+  document.getElementById('langBtn').textContent = lang === 'de' ? 'EN' : 'DE';
+  if (loggedIn) { document.getElementById('loginBtn').textContent = t.dash; }
+}
+
+const modal = document.getElementById('modal');
+function openLogin() { if (loggedIn) return location.href = '/dashboard.html'; modal.classList.add('open'); }
+document.getElementById('loginBtn').onclick = openLogin;
+document.getElementById('heroCta').onclick = openLogin;
+document.getElementById('modalX').onclick = () => modal.classList.remove('open');
+modal.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('open'); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') modal.classList.remove('open'); });
+document.getElementById('langBtn').onclick = () => { lang = lang === 'de' ? 'en' : 'de'; localStorage.setItem('klar_lang', lang); render(); };
+
+render();
+(async () => { try { const u = await Klar.getCurrentUser(); if (u) { loggedIn = true; render(); } } catch (e) {} })();
+</script>
 </body>
 </html>
