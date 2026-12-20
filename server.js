@@ -193,6 +193,7 @@ app.post('/api/learn/extract', async (req, res) => {
 
     const prompt = `Das Foto zeigt handschriftliche Lernnotizen einer Person, die ${language || 'eine Sprache'} lernt. Ihre Muttersprache: ${nativeLanguage || 'Deutsch'}.
 
+Das Foto kann eine bedruckte Lehrbuchseite mit handschriftlichen Ergänzungen sein. Konzentriere dich auf das, was die Person SELBST geschrieben hat (Vokabeln, Übersetzungen, Merksätze, Mindmaps). Gedruckten Text nur nehmen, wenn er handschriftlich markiert/ergänzt wurde. Maximal 60 Einträge.
 Lies die Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sätze.
 - "word": Wort oder Wendung in der Zielsprache (${language}), orthografisch korrigiert
 - "translation": Übersetzung in ${nativeLanguage || 'Deutsch'} (aus den Notizen, falls vorhanden, sonst ergänzen)
@@ -205,7 +206,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
 
     const resp = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 4000,
+      max_tokens: 8000,
       messages: [{
         role: 'user',
         content: [
@@ -216,13 +217,21 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
     });
 
     const raw = resp.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
-    const parsed = JSON.parse(json);
+    let parsed;
+    try {
+      parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+    } catch (e) {
+      // Fallback: einzelne vollständige Objekte aus abgeschnittener Antwort retten
+      const objs = raw.match(/\{[^{}]*"word"[^{}]*\}/g) || [];
+      const items = objs.map(o => { try { return JSON.parse(o); } catch { return null; } }).filter(Boolean);
+      if (!items.length) { console.error('[extract] unparsable:', raw.slice(0, 300)); throw new Error('Antwort nicht lesbar'); }
+      parsed = { items };
+    }
     res.json({ items: Array.isArray(parsed.items) ? parsed.items : [] });
 
   } catch (err) {
     console.error('[/api/learn/extract] Error:', err.message);
-    res.status(500).json({ error: 'Das Foto konnte nicht gelesen werden. Versuch es mit besserem Licht oder näher dran.' });
+    res.status(500).json({ error: 'Das Foto konnte nicht gelesen werden.', detail: err.message });
   }
 });
 
