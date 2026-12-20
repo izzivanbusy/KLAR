@@ -236,6 +236,55 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
 });
 
 
+// ── POST /api/learn/check ─────────────────────────────────────
+/**
+ * Bewertet die Antwort bei einer Vokabel-Abfrage.
+ * Body: { language, word, expected, answer, example }
+ * Returns: { verdict: 'correct'|'almost'|'wrong', comment }
+ */
+app.post('/api/learn/check', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not logged in' });
+    const { createClient } = require('@supabase/supabase-js');
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: { user }, error: authErr } = await sb.auth.getUser(token);
+    if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+
+    const { language, word, expected, answer, example } = req.body;
+    const clip = v => String(v || '').slice(0, 300);
+
+    const prompt = `Du bewertest eine Vokabelabfrage in einer Lern-App (Sprache: ${clip(language)}).
+Vokabel: "${clip(word)}"
+Hinterlegte Übersetzung: "${clip(expected)}"
+Beispielsatz: "${clip(example)}"
+Antwort der lernenden Person: "${clip(answer)}"
+
+Bewerte:
+- "correct": inhaltlich richtig. Synonyme und andere korrekte Übersetzungen gelten als richtig, auch wenn sie nicht hinterlegt sind. Groß-/Kleinschreibung und fehlende Artikel sind egal.
+- "almost": im Kern richtig, aber kleiner Fehler (Tippfehler, falsche Rechtschreibung, falscher Artikel/Form, nur ein Teil der Bedeutung genannt).
+- "wrong": falsch, leer oder "weiß nicht".
+
+Schreibe einen kurzen, warmen Kommentar (1–2 Sätze, Deutsch, du-Form), immer konkret zur Antwort: bei richtig kurz bestätigen und ggf. einen Merktipp oder eine nützliche Nuance geben (z.B. Wortfamilie, falscher Freund); bei fast richtig genau sagen, was fehlt oder zu korrigieren ist; bei falsch freundlich erklären, was das Wort bedeutet, und einen Merktipp geben. Nie belehrend oder entmutigend.
+
+Antworte NUR mit JSON: {"verdict":"correct|almost|wrong","comment":"..."}`;
+
+    const resp = await anthropic.messages.create({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 400,
+      messages: [{ role: 'user', content: prompt }],
+    });
+    const raw = resp.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+    const verdict = ['correct', 'almost', 'wrong'].includes(parsed.verdict) ? parsed.verdict : 'wrong';
+    res.json({ verdict, comment: String(parsed.comment || '') });
+  } catch (err) {
+    console.error('[/api/learn/check] Error:', err.message);
+    res.status(500).json({ error: 'check failed' });
+  }
+});
+
+
 // ── POST /api/admin/upload ────────────────────────────────────
 /**
  * Uploads a base64-encoded file to Supabase Storage.
