@@ -80,6 +80,7 @@ async function renderAppNav(activePage = '') {
   const links = [
     { href: '/dashboard.html', label: 'Dashboard', id: 'dashboard' },
     { href: '/course.html',    label: 'Course',    id: 'course' },
+    { href: '/learn.html',     label: 'Selbst lernen', id: 'learn' },
   ];
 
   mount.innerHTML = `
