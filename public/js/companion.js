@@ -6,6 +6,8 @@
 (function () {
   'use strict';
 
+  if (!window.KlarSpeech) { const s = document.createElement('script'); s.src = '/js/speech.js'; document.head.appendChild(s); }
+
   // ── State ─────────────────────────────────────────────────
   const messages = [];
   let isOpen = false;
@@ -205,6 +207,9 @@
       30% { transform: translateY(-6px); }
     }
 
+    .kl-say { display:inline-flex; align-items:center; gap:4px; background:#fff; border:1.5px solid #C9521A; color:#C9521A; border-radius:999px; padding:1px 10px; font:inherit; font-weight:600; font-size:13px; cursor:pointer; margin:1px 0; }
+    .kl-say:hover { background:#FEF3EC; }
+    .max-msg.user .kl-say { background:rgba(255,255,255,.2); border-color:#fff; color:#fff; }
     #max-input-row {
       display: flex;
       gap: 10px;
@@ -376,7 +381,7 @@
   }
 
   // Simple markdown: bold, italic, code, line breaks
-  function renderMarkdown(text) {
+  function renderMarkdownBase(text) {
     return text
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
@@ -384,6 +389,19 @@
       .replace(/`(.+?)`/g, '<code>$1</code>')
       .replace(/\n/g, '<br>');
   }
+
+
+  // [[sv-SE|Jag vill ha kaffe]] -> klickbarer Vorlese-Button
+  const _escA = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function renderMarkdown(text) {
+    const say = [];
+    const t = text.replace(/\[\[([A-Za-z-]{2,8})\|([^\]\n]+?)\]\]/g, (m, l, s) => { say.push([l, s]); return '@@SAY' + (say.length - 1) + '@@'; }).replace(/\[\[[^\]]*$/, '');
+    return renderMarkdownBase(t).replace(/@@SAY(\d+)@@/g, (m, i) => { const p = say[+i]; return `<button type="button" class="kl-say" data-lang="${_escA(p[0])}" data-text="${_escA(p[1])}">🔊 ${_escA(p[1])}</button>`; });
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.kl-say');
+    if (b && window.KlarSpeech) { if (!KlarSpeech.speak(b.dataset.text, b.dataset.lang)) alert('Vorlesen wird in diesem Browser nicht unterstützt.'); }
+  });
 
   // ── Send ──────────────────────────────────────────────────
   async function send() {
