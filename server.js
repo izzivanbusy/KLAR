@@ -202,7 +202,9 @@ Lies Druck und Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sä
 - "uncertain": true, wenn die Handschrift unleserlich war und du raten musstest
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
-{"items":[{"word":"","translation":"","example":"","note":"","uncertain":false}]}`;
+{"lessonTitle":"","items":[{"word":"","translation":"","example":"","note":"","uncertain":false}]}
+
+"lessonTitle": ein kurzer, treffender Titel für den Inhalt dieser Seite in der Muttersprache der Person (${nativeLanguage || 'Deutsch'}), 2–4 Wörter, nach dem Thema (z.B. "Essen bestellen", "Sich vorstellen", "Wegbeschreibung"). Keine Nummern, keine Anführungszeichen im Titel.`;
 
     const resp = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
@@ -227,7 +229,7 @@ Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
       if (!items.length) { console.error('[extract] unparsable:', raw.slice(0, 300)); throw new Error('Antwort nicht lesbar'); }
       parsed = { items };
     }
-    res.json({ items: Array.isArray(parsed.items) ? parsed.items : [] });
+    res.json({ lessonTitle: String(parsed.lessonTitle || '').replace(/["„“”]/g, '').slice(0, 60), items: Array.isArray(parsed.items) ? parsed.items : [] });
 
   } catch (err) {
     console.error('[/api/learn/extract] Error:', err.message);
