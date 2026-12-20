@@ -271,6 +271,8 @@ async function refreshStats() {
     lf(sb.from('vocab').select('*', { count: 'exact', head: true }).eq('course_id', course.id)).lte('next_review', now),
   ]);
   $('sTotal').textContent = total || 0; $('sDue').textContent = due || 0;
+  const cur = lessons.find(x => x.id === lessonId);
+  window.KLAR_CONTEXT = { course: { title: course.title, language: course.language }, lesson: cur ? cur.title : '', stats: { total: total || 0, due: due || 0 } };
 }
 
 /* ── UPLOAD ── */
