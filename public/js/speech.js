@@ -57,13 +57,16 @@
   }
 
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const canListen = () => !!SR;
 
-  let rec = null;
-  function stopListening() { try { if (rec) rec.abort(); } catch (e) {} rec = null; }
+  let rec = null, abortServer = null;
+  function stopListening() { try { if (rec) rec.abort(); } catch (e) {} rec = null; if (abortServer) { abortServer(); abortServer = null; } }
   function stopSpeaking() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
-  function listen(lang) {
+  // Server-Erkennung (Aufnahme -> Whisper) ist zuverlässiger als die Browser-Funktion
+  const useServer = () => !!(window.KLAR_CONFIG && window.KLAR_CONFIG.serverStt && window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  const canListen = () => useServer() || !!SR;
+
+  function listenBrowser(lang) {
     return new Promise((resolve, reject) => {
       if (!SR) return reject(new Error('unsupported'));
       const r = new SR(); rec = r; r.lang = lang; r.interimResults = false; r.maxAlternatives = 3; r.continuous = false;
@@ -73,6 +76,58 @@
       r.onend = () => { if (!done) { done = true; reject(new Error('no-speech')); } };
       try { r.start(); } catch (e) { reject(e); }
     });
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((res, rej) => { const f = new FileReader(); f.onload = () => res(String(f.result).split(',')[1]); f.onerror = rej; f.readAsDataURL(blob); });
+  }
+
+  async function listenServer(lang) {
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { throw new Error('not-allowed'); }
+    const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'].find(m => MediaRecorder.isTypeSupported(m)) || '';
+    const mr = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    const chunks = []; mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+    const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(); try { await ctx.resume(); } catch (e) {}
+    const an = ctx.createAnalyser(); an.fftSize = 1024; ctx.createMediaStreamSource(stream).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const cleanup = () => { clearInterval(tick); try { stream.getTracks().forEach(t => t.stop()); } catch (e) {} try { ctx.close(); } catch (e) {} abortServer = null; };
+    let spoke = false, silentSince = 0, noise = 0, aborted = false, tick;
+    const t0 = Date.now();
+
+    const blob = await new Promise((resolve, reject) => {
+      abortServer = () => { aborted = true; try { mr.stop(); } catch (e) {} };
+      mr.onstop = () => { cleanup(); if (aborted) return reject(new Error('aborted')); if (!spoke) return reject(new Error('no-speech')); resolve(new Blob(chunks, { type: mr.mimeType || mime || 'audio/webm' })); };
+      mr.start();
+      tick = setInterval(() => {
+        an.getByteTimeDomainData(buf); let m = 0; for (let i = 0; i < buf.length; i++) m = Math.max(m, Math.abs(buf[i] - 128));
+        const now = Date.now(), el = now - t0;
+        if (el < 400) { noise = Math.max(noise, m); return; }       // Grundrauschen messen
+        const loud = m > Math.max(14, noise * 2.2);
+        if (loud) { spoke = true; silentSince = 0; }
+        else if (spoke) { silentSince = silentSince || now; if (now - silentSince > 1300) { try { mr.stop(); } catch (e) {} } }
+        if (!spoke && el > 7000) { try { mr.stop(); } catch (e) {} }  // niemand spricht
+        if (el > 25000) { try { mr.stop(); } catch (e) {} }
+      }, 100);
+    });
+
+    const session = (await window.Klar.getSupabase().auth.getSession()).data.session;
+    const r = await fetch('/api/learn/transcribe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+      body: JSON.stringify({ audioBase64: await blobToBase64(blob), mimeType: blob.type, language: String(lang).slice(0, 2).toLowerCase() })
+    });
+    if (!r.ok) throw new Error('server');
+    const out = await r.json();
+    if (!out.text || !out.text.trim()) throw new Error('no-speech');
+    return { transcript: out.text.trim(), confidence: null };
+  }
+
+  async function listen(lang) {
+    if (useServer()) {
+      try { return await listenServer(lang); }
+      catch (e) { if (e.message !== 'server' || !SR) throw e; /* Server-Erkennung nicht erreichbar: Browser-Erkennung versuchen */ }
+    }
+    return listenBrowser(lang);
   }
 
   const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
