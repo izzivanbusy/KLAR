@@ -37,6 +37,10 @@
     .stat { display:flex; gap: var(--s5); margin-top: var(--s3); }
     .stat div b { display:block; font-size: 22px; }
     .hidden { display:none !important; }
+    .lbar { display:flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s5); align-items:center; }
+    .chip { padding: 7px 14px; border:1px solid var(--border-strong); border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--text); cursor:pointer; }
+    .chip.active { background: var(--accent); border-color: var(--accent); color:#fff; }
+    .ladd { display:flex; gap: var(--s2); margin-top: var(--s3); max-width: 480px; }
     .vlist { margin-top: var(--s4); display:grid; gap: var(--s2); }
     .vrow { display:flex; justify-content:space-between; gap:var(--s3); padding: 10px 14px; border:1px solid var(--border); border-radius: var(--r); background:#fff; font-size:15px; }
     .box { font-size:11px; font-weight:700; color: var(--accent); background: var(--accent-lt); border-radius: 999px; padding: 2px 8px; align-self:center; }
@@ -70,6 +74,12 @@
       <div><b id="sDue">0</b><span class="muted">heute fällig</span></div>
     </div>
 
+    <div class="lbar" id="lessonBar"></div>
+    <div class="ladd">
+      <input class="input" id="newLesson" placeholder="Neue Lektion, z.B. Begrüßungen" autocomplete="off">
+      <button class="btn btn--outline btn--sm" id="addLessonBtn">+ Lektion</button>
+    </div>
+
     <div class="tabs">
       <a href="#" class="tab active" data-tab="upload">Foto hochladen</a>
       <a href="#" class="tab" data-tab="practice">Üben</a>
@@ -78,6 +88,7 @@
 
     <!-- Upload -->
     <div id="t-upload" class="panel">
+      <p class="muted" id="target" style="margin-bottom:var(--s3)"></p>
       <label class="form-label">Deine Muttersprache</label>
       <input class="input" id="nativeLang" value="Deutsch" style="max-width:240px;margin:6px 0 var(--s4)">
       <div class="drop" id="drop">
@@ -134,7 +145,8 @@
 <script>
 
 const sb = getSupabase();
-let user, username, course = null, queue = [], qi = 0, right = 0;
+let user, username, course = null, queue = [], qi = 0, right = 0, lessons = [], lessonId = null;
+const lf = q => lessonId ? q.eq('lesson_id', lessonId) : q;
 const $ = id => document.getElementById(id);
 // Leitner-Intervalle (Tage) pro Box — Box 1 = 10 Minuten
 const INTERVALS = [10/1440, 1, 3, 7, 21];
@@ -155,6 +167,8 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
   };
   $('backBtn').onclick = e => { e.preventDefault(); show('courses'); loadCourses(); };
   document.querySelectorAll('.tab').forEach(t => t.onclick = e => { e.preventDefault(); tab(t.dataset.tab); });
+  $('addLessonBtn').onclick = addLesson;
+  $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
   setupUpload(); setupPractice();
   loadCourses();
 })();
@@ -175,14 +189,42 @@ async function loadCourses() {
 }
 
 async function openCourse(c) {
-  course = c; $('courseTitle').textContent = c.title; show('course'); tab('upload'); resetUpload(); refreshStats();
+  course = c; lessonId = null; $('courseTitle').textContent = c.title; show('course'); tab('upload'); resetUpload();
+  await loadLessons(); refreshStats();
+}
+
+async function loadLessons() {
+  const { data, error } = await sb.from('self_lessons').select('*').eq('course_id', course.id).order('position');
+  if (error) { toast('Lektionen: ' + error.message + ' (learner-lessons.sql ausgeführt?)', 'error'); lessons = []; }
+  else lessons = data || [];
+  renderLessonBar();
+}
+
+function renderLessonBar() {
+  $('lessonBar').innerHTML = `<span class="chip ${lessonId ? '' : 'active'}" data-id="">Alle</span>` +
+    lessons.map(l => `<span class="chip ${lessonId === l.id ? 'active' : ''}" data-id="${l.id}">${l.position}. ${escHtml(l.title)}</span>`).join('');
+  $('lessonBar').querySelectorAll('.chip').forEach(c => c.onclick = () => {
+    lessonId = c.dataset.id || null; renderLessonBar(); refreshStats();
+    const active = document.querySelector('.tab.active').dataset.tab;
+    if (active === 'practice') startPractice(); if (active === 'vocab') loadVocabList();
+  });
+  const cur = lessons.find(l => l.id === lessonId);
+  $('target').textContent = cur ? `Neue Vokabeln werden gespeichert in: ${cur.position}. ${cur.title}` : 'Neue Vokabeln werden ohne Lektion gespeichert. Wähle oben eine Lektion, um sie zuzuordnen.';
+}
+
+async function addLesson() {
+  const title = $('newLesson').value.trim(); if (!title) return;
+  const position = lessons.length ? Math.max(...lessons.map(l => l.position)) + 1 : 1;
+  const { data, error } = await sb.from('self_lessons').insert({ course_id: course.id, user_id: user.id, title, position }).select().single();
+  if (error) return toast('Fehler: ' + error.message, 'error');
+  $('newLesson').value = ''; lessons.push(data); lessonId = data.id; renderLessonBar(); refreshStats();
 }
 
 async function refreshStats() {
   const now = new Date().toISOString();
   const [{ count: total }, { count: due }] = await Promise.all([
-    sb.from('vocab').select('*', { count: 'exact', head: true }).eq('course_id', course.id),
-    sb.from('vocab').select('*', { count: 'exact', head: true }).eq('course_id', course.id).lte('next_review', now),
+    lf(sb.from('vocab').select('*', { count: 'exact', head: true }).eq('course_id', course.id)),
+    lf(sb.from('vocab').select('*', { count: 'exact', head: true }).eq('course_id', course.id)).lte('next_review', now),
   ]);
   $('sTotal').textContent = total || 0; $('sDue').textContent = due || 0;
 }
@@ -246,7 +288,7 @@ function addRow(it) {
 
 async function saveVocab() {
   const rows = [...$('reviewBody').querySelectorAll('tr')].map(tr => {
-    const o = { course_id: course.id, user_id: user.id };
+    const o = { course_id: course.id, user_id: user.id, lesson_id: lessonId };
     tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim());
     return o;
   }).filter(r => r.word);
@@ -265,7 +307,7 @@ function setupPractice() {
   $('pRight').onclick = () => grade(true); $('pWrong').onclick = () => grade(false);
 }
 async function startPractice() {
-  const { data } = await sb.from('vocab').select('*').eq('course_id', course.id).lte('next_review', new Date().toISOString()).order('next_review').limit(30);
+  const { data } = await lf(sb.from('vocab').select('*').eq('course_id', course.id)).lte('next_review', new Date().toISOString()).order('next_review').limit(30);
   queue = data || []; qi = 0; right = 0; nextCard();
 }
 function nextCard() {
@@ -295,7 +337,7 @@ async function grade(ok) {
 
 /* ── VOCAB LIST ── */
 async function loadVocabList() {
-  const { data } = await sb.from('vocab').select('*').eq('course_id', course.id).order('created_at', { ascending: false });
+  const { data } = await lf(sb.from('vocab').select('*').eq('course_id', course.id)).order('created_at', { ascending: false });
   $('vlist').innerHTML = (data || []).map(v => `<div class="vrow"><span><b>${escHtml(v.word)}</b> — ${escHtml(v.translation || '')}</span><span class="box">Box ${v.box}</span></div>`).join('') || '<p class="muted">Noch keine Vokabeln.</p>';
 }
 </script>
