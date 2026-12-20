@@ -618,6 +618,8 @@ function setupTalk() {
   $('talkSend').onclick = () => sendTalk($('talkInput').value);
   $('talkInput').addEventListener('keydown', e => { if (e.key === 'Enter') sendTalk($('talkInput').value); });
   $('talkEnd').onclick = endTalk;
+  const srv = !!(window.KLAR_CONFIG && KLAR_CONFIG.serverStt);
+  $('talkNote').textContent = srv ? 'Spracherkennung: Server (Whisper) aktiv.' : 'Spracherkennung: Browser-Funktion (Server-Erkennung nicht eingerichtet).'; $('talkNote').classList.remove('hidden');
   if (!KlarSpeech.canListen()) { $('talkMic').classList.add('hidden'); $('talkNote').textContent = 'Spracheingabe wird in diesem Browser nicht unterstützt. Du kannst tippen, KLARÖ spricht trotzdem. Safari und Chrome gehen.'; $('talkNote').classList.remove('hidden'); }
 }
 
