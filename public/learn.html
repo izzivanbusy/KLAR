@@ -37,6 +37,8 @@
     .stat { display:flex; gap: var(--s5); margin-top: var(--s3); }
     .stat div b { display:block; font-size: 22px; }
     .hidden { display:none !important; }
+    .pbar { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+    .pfill { height: 100%; width: 0; background: var(--accent); border-radius: 999px; transition: width .6s ease; }
     .lbar { display:flex; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s5); align-items:center; }
     .chip { padding: 7px 14px; border:1px solid var(--border-strong); border-radius: 999px; font-size: 13px; font-weight: 600; background: var(--surface); color: var(--text); cursor:pointer; }
     .chip.active { background: var(--accent); border-color: var(--accent); color:#fff; }
@@ -97,7 +99,11 @@
       </div>
       <input type="file" id="file" accept="image/*" class="hidden">
       <img id="previewImg" class="preview-img hidden">
-      <div id="extracting" class="muted hidden" style="margin-top:16px">Ich entziffere deine Handschrift …</div>
+      <div id="extracting" class="hidden" style="margin-top:20px">
+        <div class="row" style="justify-content:space-between"><b id="exMsg">Foto wird hochgeladen …</b><span class="muted" id="exTime">0 s</span></div>
+        <div class="pbar"><div class="pfill" id="exFill"></div></div>
+        <p class="muted" style="margin-top:8px">Das kann bis zu einer Minute dauern. Du kannst die Seite offen lassen und kurz etwas anderes tun, aber bitte nicht schließen.</p>
+      </div>
 
       <div id="review" class="hidden">
         <h2 class="h-sm" style="margin-top:var(--s6)">Prüfen &amp; korrigieren</h2>
@@ -231,7 +237,7 @@ async function refreshStats() {
 
 /* ── UPLOAD ── */
 let imgData = null;
-function resetUpload() { imgData = null; $('previewImg').classList.add('hidden'); $('review').classList.add('hidden'); $('extracting').classList.add('hidden'); $('file').value = ''; }
+function resetUpload() { clearInterval(exTimer); imgData = null; $('previewImg').classList.add('hidden'); $('review').classList.add('hidden'); $('extracting').classList.add('hidden'); $('file').value = ''; }
 function setupUpload() {
   const drop = $('drop');
   drop.onclick = () => $('file').click();
@@ -259,11 +265,29 @@ function shrink(file) {
   });
 }
 
+let exTimer = null;
+function startProgress() {
+  const t0 = Date.now(), msgs = [[0,'Foto wird hochgeladen …'],[4,'Ich lese Druck und Handschrift …'],[15,'Ich sortiere Wörter und Übersetzungen …'],[35,'Fast fertig, komplexe Seiten brauchen etwas länger …']];
+  $('extracting').classList.remove('hidden'); $('exFill').style.width = '3%';
+  clearInterval(exTimer);
+  exTimer = setInterval(() => {
+    const s = (Date.now() - t0) / 1000;
+    $('exFill').style.width = (95 * (1 - Math.exp(-s / 20))) + '%'; // nähert sich 95 %
+    $('exTime').textContent = Math.round(s) + ' s';
+    $('exMsg').textContent = msgs.filter(m => s >= m[0]).pop()[1];
+  }, 500);
+}
+function stopProgress(ok) {
+  clearInterval(exTimer);
+  if (ok) $('exFill').style.width = '100%';
+  setTimeout(() => $('extracting').classList.add('hidden'), ok ? 400 : 0);
+}
+
 async function handleFile(file) {
   try {
     const dataUrl = await shrink(file);
     $('previewImg').src = dataUrl; $('previewImg').classList.remove('hidden');
-    $('review').classList.add('hidden'); $('extracting').classList.remove('hidden');
+    $('review').classList.add('hidden'); startProgress();
     const { data: { session } } = await sb.auth.getSession();
     const res = await fetch('/api/learn/extract', {
       method: 'POST',
@@ -272,11 +296,11 @@ async function handleFile(file) {
     });
     const out = await res.json();
     if (!res.ok) throw new Error((out.error || 'Fehler') + (out.detail ? ' [' + out.detail + ']' : ''));
-    $('extracting').classList.add('hidden');
+    stopProgress(true);
     $('reviewBody').innerHTML = '';
     if (!out.items.length) return toast('Ich konnte nichts erkennen. Anderes Foto?', 'error');
     out.items.forEach(addRow); $('review').classList.remove('hidden');
-  } catch (e) { $('extracting').classList.add('hidden'); toast(e.message, 'error'); }
+  } catch (e) { stopProgress(false); toast(e.message, 'error'); }
 }
 
 function addRow(it) {
