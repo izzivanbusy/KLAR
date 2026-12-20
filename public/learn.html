@@ -31,8 +31,17 @@
     .x:hover { color: var(--red); }
     .card-big { text-align:center; padding: var(--s10) var(--s5); }
     .card-word { font-size: 34px; font-weight: 800; letter-spacing: -.02em; margin: var(--s4) 0; }
-    .answer { margin-top: var(--s4); font-size: 20px; }
-    .answer.ok { color: var(--green); } .answer.no { color: var(--red); }
+    .answer { margin-top: var(--s4); font-size: 20px; font-weight: 700; }
+    .input.ok { border-color: var(--green); background: var(--green-lt); box-shadow: 0 0 0 3px var(--green-lt); }
+    .input.almost { border-color: var(--amber); background: var(--amber-lt); box-shadow: 0 0 0 3px var(--amber-lt); }
+    .input.no { border-color: var(--red); background: var(--red-lt); box-shadow: 0 0 0 3px var(--red-lt); }
+    .verdict { text-align:left; max-width: 520px; margin: var(--s4) auto 0; padding: var(--s4) var(--s5); border-radius: var(--r-lg); border: 1.5px solid; }
+    .verdict b { display:block; font-size: 15px; margin-bottom: 4px; }
+    .verdict p { font-size: 14px; line-height: 1.55; }
+    .verdict.ok { background: var(--green-lt); border-color: var(--green-border); color: var(--green); }
+    .verdict.almost { background: var(--amber-lt); border-color: var(--amber-border); color: var(--amber); }
+    .verdict.no { background: var(--red-lt); border-color: #f2b8b0; color: var(--red); }
+    .verdict p { color: var(--text); }
     .row { display:flex; gap: var(--s3); flex-wrap: wrap; align-items:center; }
     .stat { display:flex; gap: var(--s5); margin-top: var(--s3); }
     .stat div b { display:block; font-size: 22px; }
@@ -107,6 +116,7 @@
 
       <div id="review" class="hidden">
         <h2 class="h-sm" style="margin-top:var(--s6)">Prüfen &amp; korrigieren</h2>
+        <div class="row" style="margin:10px 0"><label class="form-label">Speichern in Lektion:</label><select class="input" id="saveLesson" style="max-width:300px"></select></div>
         <p class="muted">Gelb markiert = Handschrift war unsicher. Du kannst alles bearbeiten.</p>
         <table class="vt">
           <thead><tr><th>Wort</th><th>Übersetzung</th><th>Beispiel</th><th></th></tr></thead>
@@ -130,11 +140,12 @@
           <button class="btn btn--primary" id="pCheck">Prüfen</button>
         </div>
         <div id="pReveal" class="hidden">
+          <div class="verdict" id="pVerdict"><b id="pVerdictTitle"></b><p id="pComment"></p></div>
           <div class="answer" id="pAnswer"></div>
           <p class="muted" id="pExample"></p>
           <div class="row" style="justify-content:center;margin-top:16px">
-            <button class="btn btn--outline" id="pWrong">Hatte ich falsch</button>
-            <button class="btn btn--primary" id="pRight">Hatte ich richtig</button>
+            <button class="btn btn--ghost btn--sm hidden" id="pOverride">War doch richtig</button>
+            <button class="btn btn--primary" id="pNext">Weiter →</button>
           </div>
         </div>
       </div>
@@ -299,7 +310,7 @@ async function handleFile(file) {
     stopProgress(true);
     $('reviewBody').innerHTML = '';
     if (!out.items.length) return toast('Ich konnte nichts erkennen. Anderes Foto?', 'error');
-    out.items.forEach(addRow); $('review').classList.remove('hidden');
+    out.items.forEach(addRow); fillSaveLesson(); $('review').classList.remove('hidden');
   } catch (e) { stopProgress(false); toast(e.message, 'error'); }
 }
 
@@ -310,9 +321,19 @@ function addRow(it) {
   $('reviewBody').appendChild(tr);
 }
 
+function lessonOptions(sel) {
+  return `<option value="">Ohne Lektion</option>` + lessons.map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${l.position}. ${escHtml(l.title)}</option>`).join('');
+}
+function fillSaveLesson() {
+  // vorausgewählt: aktive Lektion, sonst die neueste
+  const pre = lessonId || (lessons.length ? lessons[lessons.length - 1].id : '');
+  $('saveLesson').innerHTML = lessonOptions(pre);
+}
+
 async function saveVocab() {
+  const target = $('saveLesson').value || null;
   const rows = [...$('reviewBody').querySelectorAll('tr')].map(tr => {
-    const o = { course_id: course.id, user_id: user.id, lesson_id: lessonId };
+    const o = { course_id: course.id, user_id: user.id, lesson_id: target };
     tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim());
     return o;
   }).filter(r => r.word);
@@ -320,15 +341,20 @@ async function saveVocab() {
   const { error } = await sb.from('vocab').insert(rows);
   if (error) return toast('Fehler: ' + error.message, 'error');
   toast(`${rows.length} Vokabeln gespeichert`, 'success');
-  resetUpload(); refreshStats();
+  resetUpload(); lessonId = target; renderLessonBar(); refreshStats();
 }
 
 /* ── PRACTICE (aktives Abrufen + Leitner-Boxen) ── */
 function norm(s) { return (s || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').trim(); }
+let verdict = 'wrong', checking = false;
 function setupPractice() {
   $('pCheck').onclick = reveal;
-  $('pInput').addEventListener('keydown', e => { if (e.key === 'Enter') { $('pReveal').classList.contains('hidden') ? reveal() : null; } });
-  $('pRight').onclick = () => grade(true); $('pWrong').onclick = () => grade(false);
+  $('pInput').addEventListener('keydown', e => { if (e.key === 'Enter') reveal(); });
+  $('pNext').onclick = () => grade(verdict);
+  $('pOverride').onclick = () => grade('correct');
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !$('pReveal').classList.contains('hidden') && document.activeElement.tagName !== 'BUTTON') grade(verdict);
+  });
 }
 async function startPractice() {
   const { data } = await lf(sb.from('vocab').select('*').eq('course_id', course.id)).lte('next_review', new Date().toISOString()).order('next_review').limit(30);
@@ -341,20 +367,55 @@ function nextCard() {
   const v = queue[qi];
   $('pCard').classList.remove('hidden'); $('pReveal').classList.add('hidden');
   $('pProgress').textContent = `${qi + 1} / ${queue.length}`;
-  $('pWord').textContent = v.word; $('pInput').value = ''; $('pInput').disabled = false; $('pCheck').classList.remove('hidden'); $('pInput').focus();
+  $('pWord').textContent = v.word; $('pInput').value = ''; $('pInput').disabled = false; $('pInput').className = 'input';
+  $('pCheck').classList.remove('hidden'); $('pCheck').disabled = false; $('pCheck').textContent = 'Prüfen'; $('pInput').focus();
 }
-function reveal() {
-  const v = queue[qi]; const ok = norm($('pInput').value) && norm(v.translation).split(/[,;\/]/).some(t => norm(t) === norm($('pInput').value));
-  $('pAnswer').textContent = v.translation || '—'; $('pAnswer').className = 'answer ' + (ok ? 'ok' : 'no');
-  $('pExample').textContent = v.example || '';
-  $('pReveal').classList.remove('hidden'); $('pInput').disabled = true; $('pCheck').classList.add('hidden');
+
+const LABEL = { correct: 'Richtig ✓', almost: 'Fast richtig', wrong: 'Leider falsch' };
+const CLS = { correct: 'ok', almost: 'almost', wrong: 'no' };
+
+async function reveal() {
+  if (checking || $('pInput').disabled) return;
+  const v = queue[qi], ans = $('pInput').value.trim();
+  checking = true; $('pCheck').disabled = true; $('pCheck').textContent = 'Prüfe …';
+  let res = null;
+  if (!ans) {
+    res = { verdict: 'wrong', comment: 'Kein Problem, hier die Lösung. Sag sie dir einmal laut vor, das hilft beim Merken.' };
+  } else {
+    try {
+      const { data: { session } } = await sb.auth.getSession();
+      const r = await fetch('/api/learn/check', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ language: course.language, word: v.word, expected: v.translation, answer: ans, example: v.example }),
+      });
+      if (!r.ok) throw new Error();
+      res = await r.json();
+    } catch (e) {
+      // Fallback ohne KI: einfacher Vergleich
+      const ok = norm(v.translation).split(/[,;\/]/).some(t => norm(t) === norm(ans));
+      res = { verdict: ok ? 'correct' : 'wrong', comment: ok ? 'Genau richtig.' : 'Das passt nicht ganz. Schau dir die Lösung in Ruhe an.' };
+    }
+  }
+  checking = false; verdict = res.verdict;
+  const c = CLS[verdict];
+  $('pInput').disabled = true; $('pInput').className = 'input ' + c;
+  $('pVerdict').className = 'verdict ' + c;
+  $('pVerdictTitle').textContent = LABEL[verdict]; $('pComment').textContent = res.comment;
+  $('pAnswer').textContent = v.translation || '—'; $('pExample').textContent = v.example || '';
+  $('pOverride').classList.toggle('hidden', verdict === 'correct');
+  $('pCheck').classList.add('hidden'); $('pReveal').classList.remove('hidden'); $('pNext').focus();
 }
-async function grade(ok) {
-  const v = queue[qi]; const box = ok ? Math.min(5, v.box + 1) : 1;
-  if (ok) right++;
+
+async function grade(result) {
+  const v = queue[qi];
+  let box = v.box, days;
+  if (result === 'correct') { box = Math.min(5, v.box + 1); right++; }
+  else if (result === 'wrong') { box = 1; }
+  days = INTERVALS[box - 1];
+  if (result === 'almost') days = Math.max(days, 1); // fast richtig: Box bleibt, morgen wieder
   await sb.from('vocab').update({
-    box, next_review: new Date(Date.now() + INTERVALS[box - 1] * 864e5).toISOString(),
-    times_correct: v.times_correct + (ok ? 1 : 0), times_wrong: v.times_wrong + (ok ? 0 : 1),
+    box, next_review: new Date(Date.now() + days * 864e5).toISOString(),
+    times_correct: v.times_correct + (result === 'correct' ? 1 : 0), times_wrong: v.times_wrong + (result === 'wrong' ? 1 : 0),
   }).eq('id', v.id);
   qi++; nextCard();
 }
@@ -362,7 +423,12 @@ async function grade(ok) {
 /* ── VOCAB LIST ── */
 async function loadVocabList() {
   const { data } = await lf(sb.from('vocab').select('*').eq('course_id', course.id)).order('created_at', { ascending: false });
-  $('vlist').innerHTML = (data || []).map(v => `<div class="vrow"><span><b>${escHtml(v.word)}</b> — ${escHtml(v.translation || '')}</span><span class="box">Box ${v.box}</span></div>`).join('') || '<p class="muted">Noch keine Vokabeln.</p>';
+  $('vlist').innerHTML = (data || []).map(v => `<div class="vrow"><span><b>${escHtml(v.word)}</b> — ${escHtml(v.translation || '')}</span><span class="row" style="gap:8px;flex-wrap:nowrap"><select class="mv" data-id="${v.id}" style="font-size:12px;padding:4px 6px;border:1px solid var(--border);border-radius:6px;max-width:150px">${lessonOptions(v.lesson_id)}</select><span class="box">Box ${v.box}</span></span></div>`).join('') || '<p class="muted">Noch keine Vokabeln.</p>';
+  $('vlist').querySelectorAll('.mv').forEach(s => s.onchange = async () => {
+    const { error } = await sb.from('vocab').update({ lesson_id: s.value || null }).eq('id', s.dataset.id);
+    if (error) return toast('Fehler: ' + error.message, 'error');
+    toast('Verschoben', 'success'); if (lessonId) loadVocabList();
+  });
 }
 </script>
 </body>
