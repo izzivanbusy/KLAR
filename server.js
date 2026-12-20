@@ -198,11 +198,12 @@ Lies Druck und Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sä
 - "word": Wort oder Wendung in der Zielsprache (${language}), orthografisch korrigiert
 - "translation": Übersetzung in ${nativeLanguage || 'Deutsch'} (aus den Notizen, falls vorhanden, sonst ergänzen)
 - "example": kurzer Beispielsatz in der Zielsprache (aus den Notizen oder selbst ergänzt, einfach)
+- "exampleTranslation": Übersetzung des Beispielsatzes in ${nativeLanguage || 'Deutsch'} (immer ausfüllen)
 - "note": Grammatik-Hinweis nur, wenn in den Notizen vorhanden (z.B. Genus, Plural, unregelmäßig), sonst ""
 - "uncertain": true, wenn die Handschrift unleserlich war und du raten musstest
 
 Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
-{"lessonTitle":"","items":[{"word":"","translation":"","example":"","note":"","uncertain":false}]}
+{"lessonTitle":"","items":[{"word":"","translation":"","example":"","exampleTranslation":"","note":"","uncertain":false}]}
 
 "lessonTitle": ein kurzer, treffender Titel für den Inhalt dieser Seite in der Muttersprache der Person (${nativeLanguage || 'Deutsch'}), 2–4 Wörter, nach dem Thema (z.B. "Essen bestellen", "Sich vorstellen", "Wegbeschreibung"). Keine Nummern, keine Anführungszeichen im Titel.`;
 
@@ -253,7 +254,7 @@ app.post('/api/learn/check', async (req, res) => {
     const { data: { user }, error: authErr } = await sb.auth.getUser(token);
     if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
 
-    const { language, word, expected, answer, example } = req.body;
+    const { language, word, expected, answer, example, nativeLanguage } = req.body;
     const clip = v => String(v || '').slice(0, 300);
 
     const prompt = `Du bewertest eine Vokabelabfrage in einer Lern-App (Sprache: ${clip(language)}).
@@ -269,9 +270,15 @@ Bewerte:
 
 Schreibe einen kurzen, warmen Kommentar (1–2 Sätze, Deutsch, du-Form), immer konkret zur Antwort: bei richtig kurz bestätigen und ggf. einen Merktipp oder eine nützliche Nuance geben (z.B. Wortfamilie, falscher Freund); bei fast richtig genau sagen, was fehlt oder zu korrigieren ist; bei falsch freundlich erklären, was das Wort bedeutet, und einen Merktipp geben. Nie belehrend oder entmutigend.
 
+Der Kommentar ist auf Deutsch. Zusätzlich lieferst du einen Beispielsatz mit Übersetzung:
+- BEISPIEL: Wenn oben ein Beispielsatz steht, gib ihn unverändert wieder. Wenn nicht, schreibe einen einfachen, natürlichen Beispielsatz in ${clip(language)}, der die Vokabel enthält.
+- UEBERSETZUNG: Übersetzung dieses Beispielsatzes in ${clip(nativeLanguage) || 'Deutsch'}.
+
 Antworte EXAKT in diesem Format, ohne weiteren Text:
 VERDICT: correct oder almost oder wrong
-KOMMENTAR: dein Kommentar in einer Zeile`;
+KOMMENTAR: dein Kommentar in einer Zeile
+BEISPIEL: Satz in ${clip(language)}
+UEBERSETZUNG: Übersetzung`;
 
     const resp = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
@@ -280,9 +287,10 @@ KOMMENTAR: dein Kommentar in einer Zeile`;
     });
     const raw = resp.content.filter(b => b.type === 'text').map(b => b.text).join('');
     const vm = raw.match(/VERDICT:\s*(correct|almost|wrong)/i);
-    const cm = raw.match(/KOMMENTAR:\s*([\s\S]+)/i);
+    const grab = k => { const m = raw.match(new RegExp(k + ':\\s*(.+)', 'i')); return m ? m[1].trim() : ''; };
+    const cm = [null, grab('KOMMENTAR')];
     if (!vm) throw new Error('unparsable: ' + raw.slice(0, 200));
-    res.json({ verdict: vm[1].toLowerCase(), comment: (cm ? cm[1] : '').trim() });
+    res.json({ verdict: vm[1].toLowerCase(), comment: cm[1], example: grab('BEISPIEL'), exampleTranslation: grab('UEBERSETZUNG') });
   } catch (err) {
     console.error('[/api/learn/check] Error:', err.message);
     res.status(500).json({ error: 'check failed' });
