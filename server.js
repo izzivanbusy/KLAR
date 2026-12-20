@@ -36,7 +36,7 @@ function configScript() {
 
 // ── Middleware ────────────────────────────────────────────────
 app.use(cors({ origin: process.env.APP_URL || '*' }));
-app.use(express.json({ limit: '2mb' }));
+app.use(express.json({ limit: '12mb' })); // Fotos kommen als base64
 
 // Inject KLAR_CONFIG into every .html file before sending it
 app.use((req, res, next) => {
@@ -164,6 +164,65 @@ app.post('/api/companion', async (req, res) => {
     res.write(`data: ${JSON.stringify({ error: err.message })}\n\n`);
     res.write('data: [DONE]\n\n');
     res.end();
+  }
+});
+
+
+// ── POST /api/learn/extract ───────────────────────────────────
+/**
+ * Foto von handgeschriebenen Notizen → strukturiertes Vokabular (Claude Vision).
+ * Header: Authorization: Bearer <supabase access token>
+ * Body:   { imageBase64, mediaType, language, nativeLanguage }
+ * Returns: { items: [{ word, translation, example, note, uncertain }] }
+ */
+app.post('/api/learn/extract', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not logged in' });
+
+    const { createClient } = require('@supabase/supabase-js');
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: { user }, error: authErr } = await sb.auth.getUser(token);
+    if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+
+    const { imageBase64, mediaType, language, nativeLanguage } = req.body;
+    const okTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!imageBase64 || !okTypes.includes(mediaType)) {
+      return res.status(400).json({ error: 'Bitte JPG, PNG oder WebP hochladen.' });
+    }
+
+    const prompt = `Das Foto zeigt handschriftliche Lernnotizen einer Person, die ${language || 'eine Sprache'} lernt. Ihre Muttersprache: ${nativeLanguage || 'Deutsch'}.
+
+Lies die Handschrift sorgfältig und extrahiere Vokabeln / Wendungen / Sätze.
+- "word": Wort oder Wendung in der Zielsprache (${language}), orthografisch korrigiert
+- "translation": Übersetzung in ${nativeLanguage || 'Deutsch'} (aus den Notizen, falls vorhanden, sonst ergänzen)
+- "example": kurzer Beispielsatz in der Zielsprache (aus den Notizen oder selbst ergänzt, einfach)
+- "note": Grammatik-Hinweis nur, wenn in den Notizen vorhanden (z.B. Genus, Plural, unregelmäßig), sonst ""
+- "uncertain": true, wenn die Handschrift unleserlich war und du raten musstest
+
+Antworte AUSSCHLIESSLICH mit gültigem JSON, ohne Markdown:
+{"items":[{"word":"","translation":"","example":"","note":"","uncertain":false}]}`;
+
+    const resp = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 4000,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'image', source: { type: 'base64', media_type: mediaType, data: imageBase64 } },
+          { type: 'text', text: prompt },
+        ],
+      }],
+    });
+
+    const raw = resp.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const json = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
+    const parsed = JSON.parse(json);
+    res.json({ items: Array.isArray(parsed.items) ? parsed.items : [] });
+
+  } catch (err) {
+    console.error('[/api/learn/extract] Error:', err.message);
+    res.status(500).json({ error: 'Das Foto konnte nicht gelesen werden. Versuch es mit besserem Licht oder näher dran.' });
   }
 });
 
