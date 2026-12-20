@@ -267,7 +267,9 @@ Bewerte:
 
 Schreibe einen kurzen, warmen Kommentar (1–2 Sätze, Deutsch, du-Form), immer konkret zur Antwort: bei richtig kurz bestätigen und ggf. einen Merktipp oder eine nützliche Nuance geben (z.B. Wortfamilie, falscher Freund); bei fast richtig genau sagen, was fehlt oder zu korrigieren ist; bei falsch freundlich erklären, was das Wort bedeutet, und einen Merktipp geben. Nie belehrend oder entmutigend.
 
-Antworte NUR mit JSON: {"verdict":"correct|almost|wrong","comment":"..."}`;
+Antworte EXAKT in diesem Format, ohne weiteren Text:
+VERDICT: correct oder almost oder wrong
+KOMMENTAR: dein Kommentar in einer Zeile`;
 
     const resp = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
@@ -275,9 +277,10 @@ Antworte NUR mit JSON: {"verdict":"correct|almost|wrong","comment":"..."}`;
       messages: [{ role: 'user', content: prompt }],
     });
     const raw = resp.content.filter(b => b.type === 'text').map(b => b.text).join('');
-    const parsed = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
-    const verdict = ['correct', 'almost', 'wrong'].includes(parsed.verdict) ? parsed.verdict : 'wrong';
-    res.json({ verdict, comment: String(parsed.comment || '') });
+    const vm = raw.match(/VERDICT:\s*(correct|almost|wrong)/i);
+    const cm = raw.match(/KOMMENTAR:\s*([\s\S]+)/i);
+    if (!vm) throw new Error('unparsable: ' + raw.slice(0, 200));
+    res.json({ verdict: vm[1].toLowerCase(), comment: (cm ? cm[1] : '').trim() });
   } catch (err) {
     console.error('[/api/learn/check] Error:', err.message);
     res.status(500).json({ error: 'check failed' });
