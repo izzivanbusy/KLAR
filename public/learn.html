@@ -65,7 +65,7 @@
   <!-- VIEW: Kurse -->
   <section id="v-courses">
     <span class="eyebrow">Selbst lernen</span>
-    <h1 class="h-lg" id="greet">Was möchtest du lernen?</h1>
+    <div class="row" style="justify-content:space-between"><h1 class="h-lg" id="greet">Was möchtest du lernen?</h1><button class="btn btn--outline btn--sm" id="helpBtn" title="Anleitung anzeigen">? Anleitung</button></div>
     <div class="panel">
       <div class="row">
         <input class="input" id="newLang" placeholder="z.B. Schwedisch" style="flex:1;min-width:200px">
@@ -87,7 +87,7 @@
 
     <div class="lbar" id="lessonBar"></div>
     <div class="ladd">
-      <input class="input" id="newLesson" placeholder="Neue Lektion, z.B. Begrüßungen" autocomplete="off">
+      <input class="input" id="newLesson" placeholder="Titel (leer lassen: KI benennt nach deinem Foto)" autocomplete="off">
       <button class="btn btn--outline btn--sm" id="addLessonBtn">+ Lektion</button>
     </div>
 
@@ -116,7 +116,7 @@
 
       <div id="review" class="hidden">
         <h2 class="h-sm" style="margin-top:var(--s6)">Prüfen &amp; korrigieren</h2>
-        <div class="row" style="margin:10px 0"><label class="form-label">Speichern in Lektion:</label><select class="input" id="saveLesson" style="max-width:300px"></select></div>
+        <div class="row" style="margin:10px 0"><label class="form-label">Speichern in Lektion:</label><select class="input" id="saveLesson" style="max-width:300px"></select><input class="input hidden" id="newLessonTitle" placeholder="Titel der neuen Lektion" style="max-width:260px"></div>
         <p class="muted">Gelb markiert = Handschrift war unsicher. Du kannst alles bearbeiten.</p>
         <table class="vt">
           <thead><tr><th>Wort</th><th>Übersetzung</th><th>Beispiel</th><th></th></tr></thead>
@@ -159,6 +159,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 <script src="/js/klar.js"></script>
+<script src="/js/tour.js"></script>
 <script>
 
 const sb = getSupabase();
@@ -187,6 +188,8 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
   $('addLessonBtn').onclick = addLesson;
   $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
   setupUpload(); setupPractice();
+  $('helpBtn').onclick = () => KlarTour.open();
+  KlarTour.init({ key: 'learn' });
   loadCourses();
 })();
 
@@ -230,7 +233,7 @@ function renderLessonBar() {
 }
 
 async function addLesson() {
-  const title = $('newLesson').value.trim(); if (!title) return;
+  const title = $('newLesson').value.trim() || 'Neue Lektion';
   const position = lessons.length ? Math.max(...lessons.map(l => l.position)) + 1 : 1;
   const { data, error } = await sb.from('self_lessons').insert({ course_id: course.id, user_id: user.id, title, position }).select().single();
   if (error) return toast('Fehler: ' + error.message, 'error');
@@ -247,7 +250,7 @@ async function refreshStats() {
 }
 
 /* ── UPLOAD ── */
-let imgData = null;
+let imgData = null, suggestedTitle = '';
 function resetUpload() { clearInterval(exTimer); imgData = null; $('previewImg').classList.add('hidden'); $('review').classList.add('hidden'); $('extracting').classList.add('hidden'); $('file').value = ''; }
 function setupUpload() {
   const drop = $('drop');
@@ -310,7 +313,7 @@ async function handleFile(file) {
     stopProgress(true);
     $('reviewBody').innerHTML = '';
     if (!out.items.length) return toast('Ich konnte nichts erkennen. Anderes Foto?', 'error');
-    out.items.forEach(addRow); fillSaveLesson(); $('review').classList.remove('hidden');
+    suggestedTitle = out.lessonTitle || ''; out.items.forEach(addRow); fillSaveLesson(); $('review').classList.remove('hidden');
   } catch (e) { stopProgress(false); toast(e.message, 'error'); }
 }
 
@@ -325,13 +328,32 @@ function lessonOptions(sel) {
   return `<option value="">Ohne Lektion</option>` + lessons.map(l => `<option value="${l.id}" ${l.id === sel ? 'selected' : ''}>${l.position}. ${escHtml(l.title)}</option>`).join('');
 }
 function fillSaveLesson() {
-  // vorausgewählt: aktive Lektion, sonst die neueste
-  const pre = lessonId || (lessons.length ? lessons[lessons.length - 1].id : '');
-  $('saveLesson').innerHTML = lessonOptions(pre);
+  // Ohne aktive Lektion: neue Lektion mit KI-Titel vorschlagen
+  const sel = $('saveLesson');
+  const newLabel = suggestedTitle ? `+ Neue Lektion: ${suggestedTitle}` : '+ Neue Lektion';
+  const pre = lessonId || '__new__';
+  sel.innerHTML = `<option value="__new__" ${pre === '__new__' ? 'selected' : ''}>${escHtml(newLabel)}</option>` + lessonOptions(pre);
+  sel.querySelector('option[value=""]').textContent = 'Ohne Lektion';
+  sel.onchange = syncTitleInput; $('newLessonTitle').value = suggestedTitle; syncTitleInput();
 }
+function syncTitleInput() { $('newLessonTitle').classList.toggle('hidden', $('saveLesson').value !== '__new__'); }
 
 async function saveVocab() {
-  const target = $('saveLesson').value || null;
+  let target = $('saveLesson').value || null;
+  if (target === '__new__') {
+    const title = $('newLessonTitle').value.trim() || suggestedTitle || 'Neue Lektion';
+    const position = lessons.length ? Math.max(...lessons.map(l => l.position)) + 1 : 1;
+    const { data, error } = await sb.from('self_lessons').insert({ course_id: course.id, user_id: user.id, title, position }).select().single();
+    if (error) return toast('Fehler: ' + error.message, 'error');
+    lessons.push(data); target = data.id;
+  } else if (target) {
+    // leere Platzhalter-Lektion bekommt den KI-Titel
+    const l = lessons.find(x => x.id === target);
+    if (l && l.title === 'Neue Lektion' && suggestedTitle) {
+      const { error } = await sb.from('self_lessons').update({ title: suggestedTitle }).eq('id', l.id);
+      if (!error) l.title = suggestedTitle;
+    }
+  }
   const rows = [...$('reviewBody').querySelectorAll('tr')].map(tr => {
     const o = { course_id: course.id, user_id: user.id, lesson_id: target };
     tr.querySelectorAll('input').forEach(i => o[i.dataset.k] = i.value.trim());
