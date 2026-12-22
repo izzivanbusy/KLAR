@@ -414,6 +414,84 @@ app.post('/api/learn/transcribe', async (req, res) => {
 });
 
 
+// ── POST /api/learn/exercises ─────────────────────────────────
+/**
+ * Zusatzübungen zu einer Lektion.
+ * action 'generate': { language, nativeLanguage, lessonTitle, words[] } -> { exercises: [{type,prompt,answer,hint,word}] }
+ * action 'check':    { type, language, nativeLanguage, prompt, expected, word, answer }
+ *                    -> { verdict, comment, better, betterTr, similar, similarTr }
+ */
+app.post('/api/learn/exercises', async (req, res) => {
+  try {
+    const token = (req.headers.authorization || '').replace('Bearer ', '');
+    if (!token) return res.status(401).json({ error: 'Not logged in' });
+    const { createClient } = require('@supabase/supabase-js');
+    const sb = createClient(process.env.SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } });
+    const { data: { user }, error: authErr } = await sb.auth.getUser(token);
+    if (authErr || !user) return res.status(401).json({ error: 'Invalid session' });
+
+    const clip = (v, n = 200) => String(v || '').replace(/[\r\n]+/g, ' ').slice(0, n);
+    const { action, language, nativeLanguage, lessonTitle, words, type, prompt, expected, word, answer } = req.body;
+    const L = clip(language, 40), N = clip(nativeLanguage, 40) || 'Deutsch';
+    const text = r => r.content.filter(b => b.type === 'text').map(b => b.text).join('');
+    const grab = (raw, k) => { const m = raw.match(new RegExp('^' + k + ':\\s*(.+)', 'im')); return m ? m[1].trim() : ''; };
+    const dash = v => (!v || /^[-–—]+$/.test(v)) ? '' : v;
+
+    if (action === 'generate') {
+      const wl = (Array.isArray(words) ? words : []).slice(0, 25).map(w => clip(w, 40)).filter(Boolean);
+      if (!wl.length) return res.status(400).json({ error: 'no words' });
+      const r = await anthropic.messages.create({
+        model: 'claude-sonnet-4-6', max_tokens: 2500,
+        messages: [{ role: 'user', content: `Du erstellst Übungen für eine lernende Person (Lernsprache ${L}, Muttersprache ${N}). Thema der Lektion: "${clip(lessonTitle, 100) || 'allgemein'}". Wortschatz der Lektion: ${wl.join(', ')}.
+
+Erstelle genau 6 Übungen in dieser Reihenfolge: cloze, translate, personal, cloze, translate, personal. Einfach und alltagsnah (A1 bis A2, außer der Wortschatz zeigt klar ein höheres Niveau), passend zum Thema, nur mit dem Wortschatz und sehr gängigen Wörtern. Jede Übung nutzt ein anderes Wort.
+
+Format: Blöcke, durch eine Zeile mit --- getrennt, keine weiteren Zeichen, kein Markdown:
+TYPE: cloze oder translate oder personal
+PROMPT: ...
+ANSWER: ...
+HINT: ...
+WORD: ...
+
+cloze: PROMPT = Satz in ${L} mit ____ statt eines Wortes aus der Liste. ANSWER = das fehlende Wort, genau wie es im Satz stehen muss. HINT = Übersetzung des ganzen Satzes in ${N}. WORD = das Wort aus der Liste.
+translate: PROMPT = kurzer Satz in ${N} mit dem Wortschatz. ANSWER = richtige Übersetzung in ${L}. HINT = -. WORD = Schlüsselwort aus der Liste.
+personal: PROMPT = Aufgabe in ${N}, die einlädt, einen EIGENEN Satz in ${L} über das eigene Leben zu schreiben und dabei das Wort zu benutzen, konkret und persönlich (z.B. "Schreibe einen Satz darüber, was du normalerweise im Restaurant bestellst. Benutze: beställa."). ANSWER = -. HINT = -. WORD = Wort aus der Liste.` }],
+      });
+      const blocks = text(r).split(/^\s*---\s*$/m).map(b => b.trim()).filter(Boolean);
+      const exercises = blocks.map(b => ({
+        type: (grab(b, 'TYPE') || '').toLowerCase(), prompt: grab(b, 'PROMPT'), answer: dash(grab(b, 'ANSWER')), hint: dash(grab(b, 'HINT')), word: grab(b, 'WORD'),
+      })).filter(e => ['cloze', 'translate', 'personal'].includes(e.type) && e.prompt);
+      if (!exercises.length) throw new Error('no exercises parsed');
+      return res.json({ exercises });
+    }
+
+    if (action === 'check') {
+      const T = ['cloze', 'translate', 'personal'].includes(type) ? type : 'translate';
+      const personal = T === 'personal';
+      const task = personal
+        ? `Aufgabe an die Person: "${clip(prompt)}"\nZu benutzendes Wort: "${clip(word, 40)}"\nIhr eigener Satz: "${clip(answer, 400)}"\n\nDie Person schreibt über ihr eigenes Leben, der INHALT ist frei und persönlich. Bewerte nur die Sprache (Grammatik, Wortstellung, passende Verwendung des Wortes).\n- correct: fehlerfrei und natürlich\n- almost: verständlich, kleiner Fehler\n- wrong: unverständlich, oder das Wort fehlt oder ist falsch benutzt\nBETTER: korrigierte Fassung ihres Satzes (gleicher Inhalt), oder - wenn fehlerfrei.\nBETTER_TR: Übersetzung ihres (korrigierten) Satzes in ${N}.\nSIMILAR: EIN ähnlicher neuer Beispielsatz in ${L} mit gleicher Satzstruktur und dem Wort, aber anderem Inhalt, einfach.\nSIMILAR_TR: Übersetzung davon in ${N}.\nKOMMENTAR: Lobe den persönlichen Inhalt kurz und erkläre den wichtigsten Fehler, falls es einen gibt.`
+        : `Aufgabe: "${clip(prompt)}"\nErwartete Antwort: "${clip(expected)}"\nAntwort der Person: "${clip(answer, 400)}"\n\nBewerte: correct (richtig, auch gleichwertige Synonyme oder Formulierungen), almost (im Kern richtig, kleiner Fehler), wrong (falsch oder leer). Groß-/Kleinschreibung und Satzzeichen sind egal.\nBETTER: -\nBETTER_TR: -\nSIMILAR: -\nSIMILAR_TR: -\nKOMMENTAR: konkret zur Antwort: bei richtig kurz bestätigen mit nützlichem Hinweis, bei Fehlern genau sagen, was zu korrigieren ist.`;
+      const r = await anthropic.messages.create({
+        model: 'claude-haiku-4-5-20251001', max_tokens: 700,
+        messages: [{ role: 'user', content: `Du bewertest eine Übung in einer Lern-App. Lernsprache ${L}, Muttersprache ${N}. Der KOMMENTAR ist auf ${N}, warm, höchstens 2 Sätze, nie belehrend.\n\n${task}\n\nAntworte EXAKT in diesem Format, jede Angabe in einer Zeile:\nVERDICT: correct oder almost oder wrong\nKOMMENTAR: ...\nBETTER: ...\nBETTER_TR: ...\nSIMILAR: ...\nSIMILAR_TR: ...` }],
+      });
+      const raw = text(r);
+      const vm = raw.match(/VERDICT:\s*(correct|almost|wrong)/i);
+      if (!vm) throw new Error('unparsable: ' + raw.slice(0, 200));
+      return res.json({
+        verdict: vm[1].toLowerCase(), comment: grab(raw, 'KOMMENTAR'),
+        better: dash(grab(raw, 'BETTER')), betterTr: dash(grab(raw, 'BETTER_TR')),
+        similar: dash(grab(raw, 'SIMILAR')), similarTr: dash(grab(raw, 'SIMILAR_TR')),
+      });
+    }
+    res.status(400).json({ error: 'bad action' });
+  } catch (err) {
+    console.error('[/api/learn/exercises] Error:', err.message);
+    res.status(500).json({ error: 'exercises failed' });
+  }
+});
+
+
 // ── POST /api/admin/upload ────────────────────────────────────
 /**
  * Uploads a base64-encoded file to Supabase Storage.
