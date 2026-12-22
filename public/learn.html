@@ -57,6 +57,9 @@
     .mic.rec { background: var(--red); border-color: var(--red); animation: pulse 1s infinite; }
     @keyframes pulse { 50% { box-shadow: 0 0 0 10px rgba(192,57,43,.18); } }
     .sumbox { white-space: pre-wrap; background: var(--surface-2); border-radius: var(--r-lg); padding: var(--s5); font-size: 15px; line-height: 1.65; margin-top: var(--s4); }
+    .neuro { position:relative; background: var(--blue-lt); border: 1.5px solid var(--blue-border); border-radius: var(--r-lg); padding: var(--s4) var(--s5); margin-top: var(--s4); font-size: 14px; line-height: 1.55; }
+    .neuro p { margin-top: 6px; }
+    .neuro__x { position:absolute; top:6px; right:10px; font-size: 22px; color: var(--text-muted); }
     .hidden { display:none !important; }
     .gear { font-size: 18px; color: var(--text-muted); width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; }
     .gear:hover { background: var(--surface-3); color: var(--text); }
@@ -114,12 +117,21 @@
     <div class="tabs">
       <a href="#" class="tab active" data-tab="upload">Foto hochladen</a>
       <a href="#" class="tab" data-tab="practice">Üben</a>
+      <a href="#" class="tab" data-tab="more">Mehr Übungen</a>
       <a href="#" class="tab" data-tab="talk">Sprechen</a>
       <a href="#" class="tab" data-tab="vocab">Vokabeln</a>
     </div>
 
     <!-- Upload -->
     <div id="t-upload" class="panel">
+      <div id="savedBox" class="hidden" style="background:var(--green-lt);border:1.5px solid var(--green-border);border-radius:var(--r-lg);padding:var(--s4) var(--s5);margin-bottom:var(--s4)">
+        <b id="savedMsg" style="color:var(--green)"></b>
+        <div class="row" style="margin-top:10px;gap:8px">
+          <button class="btn btn--primary btn--sm" id="moreFoto">+ Weiteres Foto zu dieser Lektion</button>
+          <button class="btn btn--outline btn--sm" id="goMore">Mehr Übungen dazu</button>
+          <button class="btn btn--ghost btn--sm" id="goPractice">Üben</button>
+        </div>
+      </div>
       <p class="muted" id="target" style="margin-bottom:var(--s3)"></p>
       <label class="form-label">Deine Muttersprache</label>
       <input class="input" id="nativeLang" value="Deutsch" style="max-width:240px;margin:6px 0 var(--s4)">
@@ -178,6 +190,40 @@
       <div id="pDone" class="card-big hidden"><div class="card-word">Fertig für heute ✓</div><p class="muted" id="pSummary"></p></div>
     </div>
 
+
+
+    <!-- Mehr Übungen -->
+    <div id="t-more" class="panel hidden">
+      <div id="mSetup">
+        <p class="muted" id="mScope" style="margin-bottom:var(--s4)"></p>
+        <button class="btn btn--primary" id="mGen">Übungen erzeugen</button>
+        <p class="muted hidden" id="mErr" style="margin-top:12px"></p>
+      </div>
+      <div id="mLive" class="hidden">
+        <div class="row" style="justify-content:space-between"><span class="muted" id="mProg"></span><button class="btn btn--ghost btn--sm" id="mQuit">Beenden</button></div>
+        <div id="mNeuro" class="neuro hidden">
+          <button class="neuro__x" id="mNeuroX" aria-label="Hinweis schließen" title="Schließen">×</button>
+          <b>🧠 Warum eigene Sätze?</b>
+          <p>Wenn du ein Wort mit deinem eigenen Leben verknüpfst, speichert dein Gehirn es tiefer ab. Dahinter stecken zwei gut belegte Effekte: der <b>Selbstbezugseffekt</b> (Rogers et al., 1977) und der <b>Generierungseffekt</b> (Slamecka &amp; Graf, 1978). Was du selbst erzeugst und persönlich machst, bleibt besser haften als Gelesenes. Schreib deshalb wirklich über dich, auch wenn der Satz einfach ist.</p>
+        </div>
+        <div style="margin-top:var(--s5)">
+          <span class="eyebrow" id="mType"></span>
+          <div class="h-sm" id="mPrompt" style="margin:6px 0 4px"></div>
+          <div class="muted" id="mHint"></div>
+          <div class="row" style="margin-top:var(--s4);flex-wrap:nowrap"><input class="input" id="mInput" autocomplete="off" style="flex:1"><button class="btn btn--primary" id="mCheck">Prüfen</button></div>
+        </div>
+        <div id="mResult" class="hidden" style="margin-top:var(--s5)">
+          <div class="verdict" id="mVerdict" style="margin:0"><b id="mVTitle"></b><p id="mVComment"></p></div>
+          <div id="mBetter" class="hidden" style="margin-top:12px"></div>
+          <div id="mSimilar" class="hidden" style="margin-top:12px;background:var(--surface-2);border-radius:var(--r-lg);padding:var(--s4)"></div>
+          <div class="row" style="margin-top:var(--s4);gap:8px">
+            <button class="btn btn--outline btn--sm hidden" id="mSave">Meinen Satz als Beispiel speichern</button>
+            <button class="btn btn--primary" id="mNext">Weiter →</button>
+          </div>
+        </div>
+      </div>
+      <div id="mDone" class="hidden card-big"><div class="card-word">Geschafft ✓</div><p class="muted" id="mSummary"></p><button class="btn btn--outline" id="mAgain" style="margin-top:12px">Neue Übungen</button></div>
+    </div>
 
     <!-- Talk -->
     <div id="t-talk" class="panel hidden">
@@ -261,7 +307,7 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
   $('newLesson').addEventListener('keydown', e => { if (e.key === 'Enter') addLesson(); });
   try { $('nativeLang').value = localStorage.getItem('klar_native') || 'Deutsch'; } catch (e) {}
   $('nativeLang').addEventListener('change', () => { try { localStorage.setItem('klar_native', $('nativeLang').value.trim() || 'Deutsch'); } catch (e) {} });
-  setupUpload(); setupPractice(); setupSettings(); setupTalk();
+  setupUpload(); setupPractice(); setupSettings(); setupTalk(); setupMore();
   loadCourses();
   $('helpBtn').onclick = () => window.KlarTour ? KlarTour.open() : toast('Anleitung konnte nicht geladen werden (js/tour.js fehlt auf dem Server).', 'error');
   try { if (window.KlarTour) KlarTour.init({ key: 'learn' }); } catch (e) { console.error(e); }
@@ -270,10 +316,11 @@ const INTERVALS = [10/1440, 1, 3, 7, 21];
 function show(v) { $('v-courses').classList.toggle('hidden', v !== 'courses'); $('v-course').classList.toggle('hidden', v !== 'course'); }
 function tab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
-  ['upload','practice','vocab','talk'].forEach(n => $('t-' + n).classList.toggle('hidden', n !== name));
+  ['upload','practice','vocab','talk','more'].forEach(n => $('t-' + n).classList.toggle('hidden', n !== name));
   if (name !== 'talk') stopTalkAudio();
   if (name === 'practice') startPractice();
   if (name === 'vocab') loadVocabList();
+  if (name === 'more') moreSetup();
 }
 
 async function loadCourses() {
@@ -329,7 +376,7 @@ async function refreshStats() {
 
 /* ── UPLOAD ── */
 let imgData = null, suggestedTitle = '';
-function resetUpload() { clearInterval(exTimer); imgData = null; $('previewImg').classList.add('hidden'); $('review').classList.add('hidden'); $('extracting').classList.add('hidden'); $('file').value = ''; }
+function resetUpload() { $('savedBox').classList.add('hidden'); clearInterval(exTimer); imgData = null; $('previewImg').classList.add('hidden'); $('review').classList.add('hidden'); $('extracting').classList.add('hidden'); $('file').value = ''; }
 function setupUpload() {
   const drop = $('drop');
   drop.onclick = () => $('file').click();
@@ -337,6 +384,9 @@ function setupUpload() {
   drop.ondragleave = () => drop.classList.remove('over');
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); if (e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]); };
   $('file').onchange = e => e.target.files[0] && handleFile(e.target.files[0]);
+  $('moreFoto').onclick = () => { $('savedBox').classList.add('hidden'); $('file').click(); };
+  $('goMore').onclick = () => tab('more');
+  $('goPractice').onclick = () => tab('practice');
   $('addRowBtn').onclick = () => addRow({ word:'', translation:'', example:'' });
   $('saveBtn').onclick = saveVocab;
 }
@@ -376,6 +426,7 @@ function stopProgress(ok) {
 }
 
 async function handleFile(file) {
+  $('savedBox').classList.add('hidden');
   try {
     const dataUrl = await shrink(file);
     $('previewImg').src = dataUrl; $('previewImg').classList.remove('hidden');
@@ -442,6 +493,9 @@ async function saveVocab() {
   if (error) return toast('Fehler: ' + error.message, 'error');
   toast(`${rows.length} Vokabeln gespeichert`, 'success');
   resetUpload(); lessonId = target; renderLessonBar(); refreshStats();
+  const ln = lessons.find(x => x.id === target);
+  $('savedMsg').textContent = `✓ ${rows.length} Vokabeln gespeichert${ln ? ' in „' + ln.title + '"' : ''}.`;
+  $('savedBox').classList.remove('hidden');
 }
 
 /* ── PRACTICE (aktives Abrufen + Leitner-Boxen) ── */
@@ -605,6 +659,82 @@ function setupSettings() {
   };
 }
 
+
+
+/* ── MEHR ÜBUNGEN (Lückentext, Übersetzen, eigene Sätze) ── */
+const MX = { list: [], i: 0, ok: 0, words: [], vocab: [], last: null, busy: false };
+function setupMore() {
+  $('mGen').onclick = genMore; $('mAgain').onclick = () => { $('mDone').classList.add('hidden'); moreSetup(); };
+  $('mCheck').onclick = checkMore; $('mNext').onclick = nextMore; $('mQuit').onclick = () => { $('mLive').classList.add('hidden'); moreSetup(); };
+  $('mInput').addEventListener('keydown', e => { if (e.key === 'Enter') checkMore(); });
+  $('mNeuroX').onclick = () => { $('mNeuro').classList.add('hidden'); try { localStorage.setItem('klar_hint_personal', '1'); } catch (e) {} };
+  $('mSave').onclick = saveMyExample;
+}
+function moreSetup() {
+  $('mLive').classList.add('hidden'); $('mDone').classList.add('hidden'); $('mSetup').classList.remove('hidden'); $('mErr').classList.add('hidden');
+  const cur = lessons.find(x => x.id === lessonId);
+  $('mScope').textContent = cur ? `KLARÖ erstellt 6 neue Übungen zum Thema „${cur.title}": Lückentext, Übersetzen und eigene Sätze.` : 'KLARÖ erstellt 6 neue Übungen aus deinem Wortschatz. Wähle oben eine Lektion, wenn sie zu einem Thema passen sollen.';
+}
+async function genMore() {
+  $('mGen').disabled = true; $('mGen').textContent = 'KLARÖ überlegt sich Übungen …'; $('mErr').classList.add('hidden');
+  try {
+    const { data } = await lf(sb.from('vocab').select('id,word,translation,box').eq('course_id', course.id)).order('box').limit(25);
+    MX.vocab = data || []; if (!MX.vocab.length) throw new Error('Noch keine Vokabeln in dieser Auswahl.');
+    const cur = lessons.find(x => x.id === lessonId);
+    const out = await exApi({ action: 'generate', lessonTitle: cur ? cur.title : course.title, words: MX.vocab.map(v => v.word) });
+    MX.list = out.exercises; MX.i = 0; MX.ok = 0;
+    $('mSetup').classList.add('hidden'); $('mLive').classList.remove('hidden'); showMore();
+  } catch (e) { $('mErr').textContent = e.message && e.message !== 'exercises' ? e.message : 'Das hat nicht geklappt. Versuch es nochmal.'; $('mErr').classList.remove('hidden'); }
+  $('mGen').disabled = false; $('mGen').textContent = 'Übungen erzeugen';
+}
+async function exApi(body) {
+  const r = await fetch('/api/learn/exercises', { method: 'POST', headers: await talkAuth(), body: JSON.stringify({ language: course.language, nativeLanguage: $('nativeLang').value.trim() || 'Deutsch', ...body }) });
+  if (!r.ok) throw new Error('exercises'); return r.json();
+}
+const MTYPE = { cloze: 'Lückentext', translate: 'Übersetzen', personal: 'Eigener Satz' };
+function showMore() {
+  const e = MX.list[MX.i]; $('mResult').classList.add('hidden'); $('mCheck').disabled = false; $('mInput').disabled = false; $('mInput').value = ''; MX.last = null;
+  $('mProg').textContent = `Übung ${MX.i + 1} / ${MX.list.length}`;
+  $('mType').textContent = MTYPE[e.type]; $('mPrompt').textContent = e.prompt;
+  $('mHint').textContent = e.type === 'cloze' && e.hint ? e.hint : '';
+  $('mInput').placeholder = e.type === 'personal' ? 'Dein eigener Satz …' : e.type === 'cloze' ? 'Fehlendes Wort …' : 'Deine Übersetzung …';
+  let seen = false; try { seen = localStorage.getItem('klar_hint_personal') === '1'; } catch (x) {}
+  $('mNeuro').classList.toggle('hidden', e.type !== 'personal' || seen);
+  $('mInput').focus();
+}
+async function checkMore() {
+  if (MX.busy || $('mInput').disabled) return; const e = MX.list[MX.i], ans = $('mInput').value.trim(); if (!ans) return;
+  MX.busy = true; $('mCheck').disabled = true; $('mCheck').textContent = 'Prüfe …';
+  try {
+    const r = await exApi({ action: 'check', type: e.type, prompt: e.prompt, expected: e.answer, word: e.word, answer: ans });
+    MX.last = { r, ans }; $('mInput').disabled = true;
+    const c = CLS[r.verdict]; $('mVerdict').className = 'verdict ' + c; $('mVTitle').textContent = LABEL[r.verdict]; $('mVComment').textContent = r.comment;
+    if (r.verdict === 'correct') MX.ok++;
+    const bet = $('mBetter');
+    if (e.type === 'personal' && r.better) { bet.innerHTML = `<div class="muted">Besser:</div><b></b> <button class="gear" style="width:28px;height:28px;font-size:14px" title="Anhören">🔊</button>${r.betterTr ? '<br><em class="muted"></em>' : ''}`; bet.querySelector('b').textContent = r.better; if (r.betterTr) bet.querySelector('em').textContent = r.betterTr; bet.querySelector('button').onclick = () => KlarSpeech.speak(r.better, KlarSpeech.langCode(course.language)); bet.classList.remove('hidden'); }
+    else if (e.type !== 'personal' && r.verdict !== 'correct' && e.answer) { bet.innerHTML = `<div class="muted">Lösung:</div><b></b>`; bet.querySelector('b').textContent = e.answer; bet.classList.remove('hidden'); }
+    else bet.classList.add('hidden');
+    const sim = $('mSimilar');
+    if (e.type === 'personal' && r.similar) { sim.innerHTML = `<div class="muted">Noch ein ähnliches Beispiel zum Festigen:</div><b></b> <button class="gear" style="width:28px;height:28px;font-size:14px" title="Anhören">🔊</button>${r.similarTr ? '<br><em class="muted"></em>' : ''}`; sim.querySelector('b').textContent = r.similar; if (r.similarTr) sim.querySelector('em').textContent = r.similarTr; sim.querySelector('button').onclick = () => KlarSpeech.speak(r.similar, KlarSpeech.langCode(course.language)); sim.classList.remove('hidden'); }
+    else sim.classList.add('hidden');
+    $('mSave').classList.toggle('hidden', !(e.type === 'personal' && r.verdict !== 'wrong' && MX.vocab.some(v => v.word.toLowerCase() === (e.word || '').toLowerCase())));
+    $('mSave').disabled = false; $('mSave').textContent = 'Meinen Satz als Beispiel speichern';
+    $('mResult').classList.remove('hidden'); $('mNext').focus();
+  } catch (x) { toast('Prüfung hat nicht geklappt. Nochmal versuchen.', 'error'); $('mCheck').disabled = false; }
+  MX.busy = false; $('mCheck').textContent = 'Prüfen';
+}
+async function saveMyExample() {
+  const e = MX.list[MX.i], v = MX.vocab.find(x => x.word.toLowerCase() === (e.word || '').toLowerCase()); if (!v || !MX.last) return;
+  const { r, ans } = MX.last, sentence = r.better || ans;
+  const { error } = await sb.from('vocab').update({ example: sentence, example_translation: r.betterTr || null }).eq('id', v.id);
+  if (error) return toast('Fehler: ' + error.message, 'error');
+  $('mSave').disabled = true; $('mSave').textContent = 'Gespeichert ✓';
+}
+function nextMore() {
+  MX.i++;
+  if (MX.i >= MX.list.length) { $('mLive').classList.add('hidden'); $('mDone').classList.remove('hidden'); $('mSummary').textContent = `${MX.ok} von ${MX.list.length} auf Anhieb richtig.`; return; }
+  showMore();
+}
 
 /* ── SPRECHEN MIT KLARÖ ── */
 const TK = { msgs: [], busy: false, active: false, words: [], lc: 'en-US' };
